@@ -107,7 +107,7 @@ function placeMe() { const g = $('#me'); if (g) g.setAttribute('transform', `tra
 /* ---------- movement ---------- */
 let walk = null;
 function goTo(node, onArrive) { const p = path(st.node, node); walk = { p, i: 0, onArrive, last: performance.now() };
-  $('#trail').setAttribute('points', p.map(i => N[i].join(',')).join(' ')); requestAnimationFrame(stepWalk); }
+  $('#trail').setAttribute('points', p.map(i => N[i].join(',')).join(' ')); if (st.view === 'rest') render(); requestAnimationFrame(stepWalk); }
 function stepWalk(now) { if (!walk) return; const dt = Math.min(.05, (now - walk.last) / 1000); walk.last = now; let move = 190 * dt;
   while (move > 0 && walk.i < walk.p.length - 1) { const [tx, ty] = N[walk.p[walk.i + 1]], dx = tx - player.x, dy = ty - player.y, d = Math.hypot(dx, dy);
     if (d <= move) { player.x = tx; player.y = ty; walk.i++; move -= d; st.node = walk.p[walk.i]; } else { player.x += dx / d * move; player.y += dy / d * move; move = 0; } }
@@ -132,7 +132,7 @@ function arrive(k) {
   openRestaurant(k); }
 
 /* ---------- sheet: 5x5 grid + guidance ---------- */
-function gridSheet() { st.open = null; st.view = 'grid';
+function renderGrid() { st.open = null; st.view = 'grid';
   let g = '<div class="grid"><div></div>' + ORDER.map(t => `<div class="gh">${icon(t, 18)}</div>`).join('');
   ORDER.forEach((a, i) => { g += `<div class="gh">${icon(a, 18)}</div>`; ORDER.forEach((b, j) => { const c = i === j ? a : key(a, b), f = st.filled.has(c), av = avail(c);
     const bg = f ? (i === j ? T[a][1] : `linear-gradient(135deg,${T[a][1]} 50%,${T[b][1]} 50%)`) : '';
@@ -145,29 +145,33 @@ function gridSheet() { st.open = null; st.view = 'grid';
       return `<button class="pv ${un ? '' : 'lk'}" data-k="${k}"><b>${un ? '' : '🔒 '}${D[k].name}</b><small>${un ? n.slice(0, 2).map(d => d[0]).join(' · ') + (n.length > 2 ? ` +${n.length - 2} more` : '') : `unlocks at ${NEED[k]} cells`}</small></button>`; }).join('') || '<p class="muted">No mapped dish yet. Try another cell.</p>'}</div>`; }
   else guide = `<p class="muted">Tap a glowing <b>+</b> cell to pick your next flavor. The map lights up the restaurants that serve it.</p>`;
   const next = STOPS.find(([k, n]) => n > filledN());
-  $('#sheet').innerHTML = `<div class="gwrap">${g}<div class="ginfo"><div class="q-h"><span class="tag">Leg 1</span><h3>Woods Hole → Falmouth</h3></div>
+  $('#shBody').innerHTML = `<div class="gwrap">${g}<div class="ginfo"><div class="q-h"><span class="tag">Leg 1</span><h3>Woods Hole → Falmouth</h3></div>
     <p class="q-p">${st.done ? 'Leg 1 complete. Keep filling the grid.' : `Cells filled: <b>${filledN()}</b>. ${next ? `Next unlock: <b>${D[next[0]].name}</b> at ${next[1]}.` : 'Cape Island Café is open, head up Woods Hole Road.'}`}</p>
     <p class="muted">${avs.length} flavor${avs.length === 1 ? '' : 's'} open next.</p></div></div>${guide}`;
-  $('#sheet').querySelectorAll('.cell').forEach(el => el.onclick = () => { const c = el.dataset.c; if (!avail(c)) { SFX.play('no'); return toast(st.filled.has(c) ? `${label(c)} is already filled` : `${label(c)} is locked. Fill a neighbour in its row first.`); }
-    SFX.play('taste', c.split('-')[0]); st.sel = c; gridSheet(); drawOverlay(); });
-  $('#sheet').querySelectorAll('.pv').forEach(el => el.onclick = () => pickBiz(el.dataset.k));
+  $('#shBody').querySelectorAll('.cell').forEach(el => el.onclick = () => { const c = el.dataset.c; if (!avail(c)) { SFX.play('no'); return toast(st.filled.has(c) ? `${label(c)} is already filled` : `${label(c)} is locked. Fill a neighbour in its row first.`); }
+    SFX.play('taste', c.split('-')[0]); st.sel = c; render(); drawOverlay(); });
+  $('#shBody').querySelectorAll('.pv').forEach(el => el.onclick = () => { if (!unlocked(el.dataset.k)) { focusPin(el.dataset.k); openRestaurant(el.dataset.k); } else pickBiz(el.dataset.k); });
 }
-function openRestaurant(k) { st.open = k; st.view = 'rest'; const r = D[k], b = BIZ[k]; SFX.play('log');
-  const ck = st.checked.has(k), avs = cells().filter(avail);
+function renderRest(k) { st.open = k; st.view = 'rest'; const r = D[k], b = BIZ[k];
+  const ck = st.checked.has(k), avs = cells().filter(avail), here = st.node === b.node && !walk, un = unlocked(k);
   const rows = r.dishes.map(([n, c, sug], i) => { const ts = tastes(c), gives = avs.filter(x => fits(c, x)), hit = st.sel && gives.includes(st.sel);
     const lg = st.logs.some(l => l.slot === k && l.dish === n);
     return `<button class="dish ${hit ? 'fits' : ''} ${lg ? 'logged' : ''}" data-i="${i}" data-combo="${c}"><span class="pips">${ts.map(t => icon(t, 16)).join('')}</span><span class="dn">${n}<small>${cname(c)}${sug ? ' · suggested, confirm on menu' : ''}${lg ? ' · logged' : ''}</small></span>${gives.length ? `<span class="gv">fills ${gives.length}</span>` : ''}</button>`; }).join('');
-  $('#sheet').innerHTML = `<div class="r-head"><h3>${r.name}<small>${r.addr}${b.tag ? ' · ' + b.tag : ''}</small></h3><button class="x" id="rClose">×</button></div>
-    ${st.sel ? `<p class="muted">Looking for <b>${label(st.sel)}</b>. Highlighted dishes fill it.</p>` : ''}
-    <button class="qr ${ck ? 'done' : ''}" id="qrBtn">${qrSvg()}<span>${ck ? '<b>Checked in</b> · blue anchor verified' : '<b>Scan the table QR to check in</b> (+5). Check in before you log.'}</span></button>
+  const status = !un ? `<div class="banner lk">🔒 Locked. Fill ${NEED[k]} new grid cell${NEED[k] > 1 ? 's' : ''} to open it (you have ${filledN()}).</div>`
+    : !here ? `<div class="banner">${walk ? 'Walking there…' : 'You are not here yet.'} ${walk ? '' : '<button class="mini" id="walkBtn">Walk here</button>'}</div>` : '';
+  $('#shBody').innerHTML = `<div class="r-head"><button class="back" id="rClose" aria-label="Back">←</button><h3>${r.name}<small>${r.addr}${b.tag ? ' · ' + b.tag : ''}</small></h3></div>
+    ${status}${st.sel ? `<p class="muted">Looking for <b>${label(st.sel)}</b>. Highlighted dishes fill it.</p>` : ''}
+    ${here ? `<button class="qr ${ck ? 'done' : ''}" id="qrBtn">${qrSvg()}<span>${ck ? '<b>Checked in</b> · blue anchor verified' : '<b>Scan the table QR to check in</b> (+5). Check in before you log.'}</span></button>` : ''}
     <div class="dishes">${rows}</div><p class="muted">Dish tastes from ${r.src === 'CSV' ? 'the FlavorQuest restaurant sheet' : 'the Syren Harbour menu in FlavorQuest'}.</p>`;
-  $('#rClose').onclick = () => gridSheet();
-  $('#qrBtn').onclick = () => { if (!st.checked.has(k)) scanQR(k); };
-  $('#sheet').querySelectorAll('.dish').forEach(el => el.onclick = () => logDish(k, +el.dataset.i));
-  $('#sheet').scrollTop = 0; }
-function scanQR(k) { SFX.play('scan'); $('#modal').hidden = false;
-  $('#modal').innerHTML = `<div class="m-card"><h2>QR check-in</h2><p class="muted">${D[k].name}</p><div class="scan">${qrSvg()}<i></i></div><p class="muted">Scanning the counter code…</p></div>`;
-  setTimeout(() => { st.checked.add(k); addPts(5); SFX.play('scan'); $('#modal').hidden = true; toast('Checked in · +5'); openRestaurant(k); }, 900); }
+  $('#rClose').onclick = () => { SFX.play('tap'); if (idx > 0) navStep(-1); else gridSheet(); };
+  const q = $('#qrBtn'); if (q) q.onclick = () => { if (!st.checked.has(k)) scanQR(k); };
+  const wb = $('#walkBtn'); if (wb) wb.onclick = () => pickBiz(k);
+  $('#shBody').querySelectorAll('.dish').forEach(el => el.onclick = () => { if (!here) { SFX.play('no'); return toast(un ? 'Walk here first, then check in and log.' : 'This stop is still locked.'); } logDish(k, +el.dataset.i); }); }
+function scanQR(k) { SFX.play('scan'); go({ v: 'checkin', k });
+  setTimeout(() => { st.checked.add(k); addPts(5); SFX.play('scan'); toast('Checked in · +5'); const c = hist[idx]; if (c && c.v === 'checkin' && c.k === k) { if (same(hist[idx - 1], { v: 'rest', k })) { hist.splice(idx, 1); idx--; } else hist[idx] = { v: 'rest', k }; render(); } }, 900); }
+function renderCheckin(k) { st.view = 'checkin'; $('#shBody').innerHTML = `<div class="r-head"><button class="back" id="rClose" aria-label="Back">←</button><h3>QR check-in<small>${D[k].name}</small></h3></div>
+  <div class="scan">${qrSvg()}${st.checked.has(k) ? '' : '<i></i>'}</div><p class="muted" style="text-align:center">${st.checked.has(k) ? 'Checked in · blue anchor verified.' : 'Scanning the counter code…'}</p>`;
+  $('#rClose').onclick = () => navStep(-1); }
 function logDish(k, i) {
   if (!st.checked.has(k)) { SFX.play('no'); toast('Check in with the QR first'); return; }
   const [n, c] = D[k].dishes[i], ts = tastes(c); st.logs.push({ slot: k, dish: n, combo: c });
@@ -178,14 +182,14 @@ function logDish(k, i) {
   if (cell) { st.filled.add(cell); const pair = cell.split('-').length === 2; gained += pair ? 10 : 5; if (cell === c) gained += 3; st.sel = null;
     SFX.play('combo', cell.split('-')); burst(cell.split('-')); toast(`${label(cell)} filled · +${gained}`); }
   else { SFX.play('log'); toast(`Logged ${n} · +${gained} (no open cell)`); }
-  addPts(gained); hud();
+  addPts(gained); hud(); if (st.open === k) render();
   const newly = FOOD.filter(unlocked).filter(x => !before.includes(x));
   if (k === 'L5') return finish();
   drawOverlay();
   if (newly.length) setTimeout(() => { SFX.play('quest'); modal(`<span class="t-lane">Unlocked</span><h2>${newly.map(x => D[x].name).join(' & ')}</h2><p class="q-p">${newly.includes('L5') ? 'Woods Hole Road is open. Ride to <b>Cape Island Café</b> in Falmouth to finish the leg.' : 'New pins are open on the map. Pick your next flavor on the grid.'}</p><button class="big-btn" id="mOk">Back to the grid</button>`, () => { gridSheet(); drawOverlay(); }); }, 650);
   else setTimeout(() => { if (!st.open || st.open === k) gridSheet(); }, 900);
 }
-function finish() { st.done = true; const ms = Date.now() - st.t0; const prev = JSON.parse(localStorage.getItem('flavorRace.leg1.best') || 'null');
+function finish() { st.done = true; const ms = Date.now() - st.t0; st.doneMs = ms; $('#tmr').textContent = fmt(ms); const prev = JSON.parse(localStorage.getItem('flavorRace.leg1.best') || 'null');
   const nb = !prev || ms < prev.ms; if (nb) localStorage.setItem('flavorRace.leg1.best', JSON.stringify({ ms, pts: st.pts }));
   setTimeout(() => { SFX.play('quest'); modal(`<span class="t-lane">Leg 1 complete</span><h2>You reached Cape Island Café!</h2>
     <div class="stat"><span>Time</span><b>${fmt(ms)}</b></div><div class="stat"><span>Best</span><b>${fmt(nb ? ms : prev.ms)}${nb ? ' · new best' : ''}</b></div>
@@ -195,7 +199,7 @@ function finish() { st.done = true; const ms = Date.now() - st.t0; const prev = 
 
 /* ---------- ui helpers ---------- */
 function hud() { $("#pts").textContent = st.pts; $("#cmb").textContent = st.filled.size;
-  $('#meter').innerHTML = ORDER.map(t => `<div class="mt ${st.filled.has(t) ? 'on' : ''}" style="--c:${T[t][1]}" title="${T[t][0]}">${icon(t, 18)}</div>`).join(''); }
+  $('#dots').innerHTML = ORDER.map(t => `<i class="${st.filled.has(t) ? 'on' : ''}" style="--c:${T[t][1]}" title="${T[t][0]}"></i>`).join(''); }
 function addPts(n) { st.pts += n; hud(); const f = document.createElement('div'); f.className = 'ptfly'; f.textContent = '+' + n;
   const r = $('#pts').getBoundingClientRect(); f.style.left = r.left - 10 + 'px'; f.style.top = r.bottom + 6 + 'px'; $('#fx').appendChild(f); setTimeout(() => f.remove(), 1200); }
 function burst(ts) { const r = vp.getBoundingClientRect(), cx = player.x * cam.s + cam.x + r.left, cy = player.y * cam.s + cam.y + r.top;
@@ -206,7 +210,67 @@ function modal(html, onOk) { $('#modal').hidden = false; $('#modal').innerHTML =
 function fmt(ms) { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 function qrSvg() { let r = ''; for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) { const f = (x < 3 && y < 3) || (x > 5 && y < 3) || (x < 3 && y > 5); if (f ? !(x % 2 === 1 && y % 2 === 1 && (x === 1 || x === 7) && (y === 1 || y === 7)) : ((x * 7 + y * 13 + x * y) % 3 === 0)) r += `<rect x="${x * 10 + 5}" y="${y * 10 + 5}" width="10" height="10"/>`; }
   return `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#fff"/><g fill="#0f3a52">${r}</g></svg>`; }
-$('#btnSnd').onclick = () => $('#btnSnd').classList.toggle('off', !SFX.toggle());
+
+/* ---------- panel history (◀ ▶ arrows, swipe, back) ---------- */
+let hist = [], idx = -1;
+const same = (a, b) => a && b && a.v === b.v && a.k === b.k;
+const TITLES = { grid: 'Flavor grid', rest: 'Restaurant', checkin: 'Check-in', list: 'All restaurants', progress: 'Progress', howto: 'How to play' };
+function go(v) { if (same(hist[idx], v)) return render(); hist = hist.slice(0, idx + 1); hist.push(v); idx = hist.length - 1; render(); }
+function navStep(d) { const n = idx + d; if (n < 0 || n >= hist.length) return; idx = n; SFX.play('tap'); render(); }
+function render() { const v = hist[idx]; if (!v) return;
+  if (v.v === 'grid') renderGrid(); else if (v.v === 'rest') renderRest(v.k); else if (v.v === 'checkin') renderCheckin(v.k);
+  else if (v.v === 'list') renderList(); else if (v.v === 'progress') renderProgress(); else if (v.v === 'howto') renderHowto();
+  if (v.v !== 'rest' && v.v !== 'checkin') st.open = null;
+  $('#shTitle').textContent = v.k && D[v.k] ? D[v.k].name : TITLES[v.v];
+  $('#shStep').textContent = `${idx + 1} / ${hist.length}`;
+  $('#hBack').disabled = idx <= 0; $('#hFwd').disabled = idx >= hist.length - 1; $('#shBody').scrollTop = 0; }
+function gridSheet() { go({ v: 'grid' }); }
+function openRestaurant(k) { go({ v: 'rest', k }); }
+$('#hBack').onclick = () => navStep(-1); $('#hFwd').onclick = () => navStep(1);
+let sw = null, swiped = false;
+$('#shBody').addEventListener('touchstart', e => { const t = e.touches[0]; sw = { x: t.clientX, y: t.clientY }; swiped = false; }, { passive: true });
+$('#shBody').addEventListener('touchend', e => { if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y; sw = null;
+  if (Math.abs(dx) > 70 && Math.abs(dy) < 45) { swiped = true; navStep(dx > 0 ? -1 : 1); } });
+$('#shBody').addEventListener('click', e => { if (swiped) { e.stopPropagation(); e.preventDefault(); swiped = false; } }, true);
+const SIZES = ['', 'sheet-max', 'sheet-min'];
+let sz = 0; $('#shSize').onclick = () => { $('#game').classList.remove(SIZES[sz]); sz = (sz + 1) % 3; if (SIZES[sz]) $('#game').classList.add(SIZES[sz]);
+  $('#shSize').textContent = sz === 2 ? '▴' : sz === 1 ? '▾' : '▴'; setTimeout(() => { clampCam(); applyCam(); }, 260); };
+
+/* ---------- menu ---------- */
+function focusPin(k) { const p = PIN[k]; if (p) centerOn(p.x, p.y, Math.max(cam.s, 1.7)); }
+function closeMenu() { $('#menu').hidden = true; $('#btnMenu').setAttribute('aria-expanded', 'false'); }
+$('#btnMenu').onclick = e => { e.stopPropagation(); SFX.play('tap'); const m = $('#menu'); m.hidden = !m.hidden; $('#btnMenu').setAttribute('aria-expanded', String(!m.hidden)); $('#mSnd').textContent = `Sound: ${SFX.on ? 'on' : 'off'}`; };
+document.addEventListener('pointerdown', e => { if (!$('#menu').hidden && !e.target.closest('#menu') && !e.target.closest('#btnMenu')) closeMenu(); });
+$('#menu').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; const m = b.dataset.m; SFX.play('tap');
+  if (m === 'sound') { SFX.toggle(); b.textContent = `Sound: ${SFX.on ? 'on' : 'off'}`; return; }
+  closeMenu();
+  if (m === 'overview') { centerOn(M.W / 2, M.H / 2, .01); toast('Whole Woods Hole Flavor Map'); }
+  else if (m === 'restart') modal(`<h2>Restart the run?</h2><p class="q-p">Your grid, points and timer reset. Your best time stays saved.</p><button class="big-btn" id="mOk">Restart</button><button class="ghost" id="mNo">Keep playing</button>`, () => location.reload());
+  else go({ v: m }); 
+  const no = $('#mNo'); if (no) no.onclick = () => { $('#modal').hidden = true; }; };
+function tasteSet(k) { const s = new Set(); D[k].dishes.forEach(d => tastes(d[1]).forEach(t => s.add(t))); return ORDER.filter(t => s.has(t)); }
+function renderList() { st.view = 'list';
+  const row = k => { const un = unlocked(k), vis = st.visited.has(k);
+    return `<button class="lr ${un ? '' : 'lk'}" data-k="${k}"><span class="ln">${FOOD.indexOf(k) + 1}</span><span class="lt"><b>${D[k].name}</b><small>${D[k].addr}</small><span class="pips">${tasteSet(k).map(t => icon(t, 15)).join('')}</span></span>
+      <span class="ls ${vis ? 'v' : un ? 'o' : 'l'}">${vis ? '✓ Visited' : un ? 'Open' : `🔒 ${NEED[k]} cells`}</span></button>`; };
+  $('#shBody').innerHTML = `<h4>Woods Hole · Water Street</h4><div class="lst">${FOOD.filter(k => k !== 'L5').map(row).join('')}</div>
+    <h4>Falmouth</h4><div class="lst">${row('L5')}</div><p class="muted">More Falmouth spots join this list as the Falmouth leg opens.</p>`;
+  $('#shBody').querySelectorAll('.lr').forEach(el => el.onclick = () => { const k = el.dataset.k; SFX.play('tap'); focusPin(k); openRestaurant(k); if (unlocked(k) && st.node !== BIZ[k].node) pickBiz(k); }); }
+function renderProgress() { st.view = 'progress'; const ms = (st.done ? st.doneMs : Date.now() - st.t0) || 0, b = JSON.parse(localStorage.getItem('flavorRace.leg1.best') || 'null');
+  $('#shBody').innerHTML = `<div class="stat"><span>Grid cells</span><b>${st.filled.size} / 15</b></div><div class="stat"><span>Points</span><b>${st.pts}</b></div>
+    <div class="stat"><span>Dishes logged</span><b>${st.logs.length}</b></div><div class="stat"><span>Restaurants visited</span><b>${st.visited.size} / ${FOOD.length}</b></div>
+    <div class="stat"><span>Time</span><b>${fmt(ms)}</b></div><div class="stat"><span>Best time</span><b>${b ? fmt(b.ms) : '—'}</b></div>
+    <h4>Tastes</h4><div class="pips big">${ORDER.map(t => `<span class="tp ${st.filled.has(t) ? 'on' : ''}">${icon(t, 22)}${T[t][0]}</span>`).join('')}</div>
+    <h4>Recent logs</h4>${st.logs.slice(-5).reverse().map(l => `<p class="muted">${l.dish} · ${D[l.slot].name}</p>`).join('') || '<p class="muted">Nothing logged yet.</p>'}`; }
+function renderHowto() { st.view = 'howto';
+  $('#shBody').innerHTML = `<ol class="how"><li>Your <b>starting flavor</b> fills its cell on the 5×5 grid. The diagonal holds single tastes; the other cells are two-taste hybrids.</li>
+    <li>Tap a glowing <b>+</b> cell. The panel lists the restaurants that serve it, and their pins glow on the map.</li>
+    <li>Tap a pin, a border ad, or a list row to <b>walk there</b> along the real Woods Hole streets. Drag to pan, pinch or use +/− to zoom.</li>
+    <li>At the restaurant, <b>scan the QR</b> to check in (+5), then <b>log a dish</b>. It fills the cell and earns points.</li>
+    <li>Filling cells <b>unlocks</b> more pins. At 6 new cells Woods Hole Road opens to <b>Cape Island Café</b> in Falmouth. Log a dish there to finish Leg 1.</li>
+    <li>Use ◀ ▶ (or swipe) to move through panel history, and ☰ for the restaurant list, progress and map overview.</li></ol>`; }
+setInterval(() => { if (st.t0 && !st.done) $('#tmr').textContent = fmt(Date.now() - st.t0); }, 1000);
+
 
 /* ---------- start ---------- */
 function begin() {
@@ -219,6 +283,6 @@ function begin() {
 }
 window.addEventListener('resize', () => { if (st.start) { clampCam(); applyCam(); } });
 window.addEventListener('error', e => errs.push(String(e.message)));
-window.FR = { state: () => ({ start: st.start, node: st.node, filled: [...st.filled], sel: st.sel, pts: st.pts, open: st.open, done: st.done, checked: [...st.checked], visited: [...st.visited], walking: !!walk, unlocked: FOOD.filter(unlocked), avail: cells().filter(avail) }),
-  biz: BIZ, dishes: D, providers, pickBiz, errs, select: c => { st.sel = c; gridSheet(); drawOverlay(); } };
+window.FR = { state: () => ({ view: hist[idx] && hist[idx].v, start: st.start, node: st.node, filled: [...st.filled], sel: st.sel, pts: st.pts, open: st.open, done: st.done, checked: [...st.checked], visited: [...st.visited], walking: !!walk, unlocked: FOOD.filter(unlocked), avail: cells().filter(avail) }),
+  biz: BIZ, dishes: D, providers, pickBiz, errs, view: () => hist[idx] && hist[idx].v, hist: () => ({ idx, n: hist.length }), select: c => { st.sel = c; gridSheet(); drawOverlay(); } };
 })();

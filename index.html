@@ -24,15 +24,18 @@
   <section id="game" class="screen">
     <header id="hud">
       <div class="brand">Flavor<b>Race</b></div>
-      <div id="meter" class="meter"></div>
-      <div class="hud-r"><div class="pts"><b id="pts">0</b><small>pts</small></div><div class="pts"><b id="cmb">0</b><small>/15</small></div>
-      <button id="btnSnd" class="icon" aria-label="Sound">♪</button></div>
+      <div id="prog" class="prog" title="Progress"><span id="dots" class="dots"></span><span><b id="cmb">1</b><small>/15</small></span><span><b id="pts">0</b><small>pts</small></span><span class="tm">⏱ <b id="tmr">0:00</b></span></div>
+      <button id="btnMenu" class="icon menu-btn" aria-label="Menu" aria-expanded="false">☰</button>
+      <nav id="menu" hidden>
+        <button data-m="list">🍽️ All restaurants</button><button data-m="grid">▦ Flavor grid</button><button data-m="progress">📈 Progress</button>
+        <button data-m="howto">❓ How to play</button><button data-m="overview">🗺️ Map overview</button><button data-m="sound" id="mSnd">Sound: on</button><button data-m="restart" class="danger">↺ Restart</button>
+      </nav>
     </header>
     <div id="viewport"><div id="board"><img id="mapimg" src="assets/art/woods-hole-flavor-map.jpg" alt="Woods Hole Flavor Map" draggable="false"><svg id="ov"></svg></div>
       <div class="zoom"><button id="zin">+</button><button id="zout">−</button><button id="zme" title="Find me">◎</button></div>
       <div id="toast"></div>
     </div>
-    <div id="sheet"></div>
+    <div id="sheet"><div class="sh-bar"><button id="hBack" class="arr" aria-label="Previous panel" disabled>◀</button><div class="sh-mid"><b id="shTitle">Flavor grid</b><small id="shStep">1 / 1</small></div><button id="hFwd" class="arr" aria-label="Next panel" disabled>▶</button><button id="shSize" class="arr sz" aria-label="Resize panel">▴</button></div><div id="shBody"></div></div>
   </section>
   <div id="modal" hidden></div>
   <div id="fx"></div>
