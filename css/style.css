@@ -136,3 +136,8 @@ h4{margin:10px 0 6px;color:var(--navy);font-size:14.5px}
 @media (prefers-reduced-motion:reduce){.bob,.flag,.wv,.gull,.cell.av,.pin.quest .halo,.slot.quest{animation:none!important}.tile{transition:none}}
 @media (max-width:420px){.prog{gap:5px;padding:5px 6px;font-size:13px}.dots i{width:7px;height:7px}#hud{gap:4px}}
 .ps{transform:scale(var(--ps,1))}
+
+.web{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;margin:2px 0 10px;border-radius:22px;background:#0f3a52;color:#fff;font-weight:800;text-decoration:none;font-size:15px}
+.web:hover,.web:focus-visible{background:#1d5c7d}
+.adlink{cursor:pointer}.adlink circle{fill:#0f3a52;stroke:#fff;stroke-width:3}.adlink text{fill:#fff;font-size:24px;font-weight:800;pointer-events:none}
+.adlink:hover circle{fill:#c8323a}

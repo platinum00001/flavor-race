@@ -22,6 +22,11 @@ const cells = () => { const out = []; ORDER.forEach((a, i) => ORDER.forEach((b, 
 const filledN = () => st.filled.size - 1;
 const unlocked = k => k === 'T1' || st.open_all;
 const LOCKTXT = 'Check in at Syren Harbour first';
+/* Official websites (each verified to load, Nov 30 2026). No entry = no verified site, so no button. */
+const SITE = { T1: 'https://platinum00001.github.io/syrenharbour.com/', T2: 'https://www.piecoffee.com/', T3: 'https://www.waterstreetkitchen.com/', T4: 'https://www.thecaptainkidd.com/',
+  B2: 'https://www.landfallwoodshole.com/', B3: 'https://www.shuckerswoodshole.com/', B4: 'https://quicksholetaqueria.com/', B5: 'https://www.quahogrepublic.com/leeside',
+  L3: 'https://www.coffeeobsession.com/', L5: 'https://capeislandcafe.com' };
+const openSite = k => { if (SITE[k]) window.open(SITE[k], '_blank', 'noopener'); };
 function avail(c) { if (st.filled.has(c)) return false; const p = c.split('-');
   if (st.open_all) return true; if (p.length === 1) return false; return p.includes(st.start);
   if (p.length === 1) return [...st.filled].some(f => f.split('-').length === 2 && f.split('-').includes(p[0]));
@@ -108,7 +113,8 @@ function layoutPins() {
 }
 function drawOverlay() {
   let h = '';
-  for (const [k, b] of Object.entries(BIZ)) { const [x, y, w, hh] = b.slot; h += `<rect class="slot ${D[k] ? 'food' : ''} ${D[k] && st.sel && providers(st.sel).includes(k) && unlocked(k) ? 'quest' : ''}" data-k="${k}" x="${x}" y="${y}" width="${w}" height="${hh}" rx="10"/>`; }
+  for (const [k, b] of Object.entries(BIZ)) { const [x, y, w, hh] = b.slot; h += `<rect class="slot ${D[k] ? 'food' : ''} ${D[k] && st.sel && providers(st.sel).includes(k) && unlocked(k) ? 'quest' : ''}" data-k="${k}" x="${x}" y="${y}" width="${w}" height="${hh}" rx="10"/>`;
+    if (D[k] && SITE[k]) h += `<g class="adlink" data-url="${k}" transform="translate(${x + w - 30},${y + 30})"><title>Visit ${D[k].name} website</title><circle r="22"/><text y="8" text-anchor="middle">↗</text></g>`; }
   h += detailLayer() + animLayer() + vignette();
   h += '<polyline id="trail" fill="none" stroke="#c8323a" stroke-width="4" stroke-dasharray="8 6" stroke-linecap="round" points=""/>';
   const pv = st.sel ? providers(st.sel) : [];
@@ -199,6 +205,7 @@ function tapPin(k) { const now = performance.now();
   if (lastTap.k === k && now - lastTap.t < 380) { lastTap = {}; if (D[k]) { focusPin(k); openRestaurant(k); } return; }
   lastTap = { k, t: now }; pickBiz(k); }
 function tapBoard(x, y, target) {
+  const al = target && target.closest && target.closest('.adlink'); if (al) { SFX.play('tap'); return openSite(al.dataset.url); }
   const el = target && target.closest && target.closest('[data-k]'); if (el) return tapPin(el.dataset.k);
   for (const k of FOOD) { const p = PIN[k]; if (Math.hypot(p.x - x, p.y - y) < 26) return tapPin(k); }
   const [mx, my, mw, mh] = M.mapRect; if (x < mx || y < my || x > mx + mw || y > my + mh) return;
@@ -243,6 +250,7 @@ function renderRest(k) { st.open = k; st.view = 'rest'; const r = D[k], b = BIZ[
   const status = !un ? `<div class="banner lk">🔒 Locked. ${LOCKTXT}: log one dish there and every pin opens.</div>`
     : !here ? `<div class="banner">${walk ? 'Walking there…' : 'You are not here yet.'} ${walk ? '' : '<button class="mini" id="walkBtn">Walk here</button>'}</div>` : '';
   $('#shBody').innerHTML = `<div class="r-head"><button class="back" id="rClose" aria-label="Back">←</button><h3>${r.name}<small>${r.addr}${b.tag ? ' · ' + b.tag : ''}</small></h3></div>
+    ${SITE[k] ? `<a class="web" id="webBtn" href="${SITE[k]}" target="_blank" rel="noopener">Visit website ↗</a>` : ''}
     ${status}${st.sel ? `<p class="muted">Looking for <b>${label(st.sel)}</b>. Highlighted dishes fill it.</p>` : ''}
     ${here ? `<button class="qr ${ck ? 'done' : ''}" id="qrBtn">${qrSvg()}<span>${ck ? '<b>Checked in</b> · blue anchor verified' : '<b>Scan the table QR to check in</b> (+5). Check in before you log.'}</span></button>` : ''}
     <div class="dishes">${rows}</div><p class="muted">Dish tastes from ${r.src === 'CSV' ? 'the FlavorQuest restaurant sheet' : 'the Syren Harbour menu in FlavorQuest'}.</p>`;
@@ -376,5 +384,5 @@ function begin() {
 window.addEventListener('resize', () => { if (st.start) { clampCam(); applyCam(); } });
 window.addEventListener('error', e => errs.push(String(e.message)));
 window.FR = { state: () => ({ view: hist[idx] && hist[idx].v, start: st.start, node: st.node, filled: [...st.filled], sel: st.sel, pts: st.pts, open: st.open, done: st.done, checked: [...st.checked], visited: [...st.visited], walking: !!walk, unlocked: FOOD.filter(unlocked), avail: cells().filter(avail) }),
-  biz: BIZ, dishes: D, providers, pickBiz, errs, setMapMode, mapMode: () => mapMode, pins: () => JSON.stringify(PIN), zoomCluster, cam: () => ({ ...cam }), tiles: () => Object.keys(tileEls).length, view: () => hist[idx] && hist[idx].v, hist: () => ({ idx, n: hist.length }), select: c => { st.sel = c; gridSheet(); drawOverlay(); } };
+  biz: BIZ, dishes: D, providers, pickBiz, errs, setMapMode, mapMode: () => mapMode, pins: () => JSON.stringify(PIN), zoomCluster, cam: () => ({ ...cam }), centerOn, tiles: () => Object.keys(tileEls).length, view: () => hist[idx] && hist[idx].v, hist: () => ({ idx, n: hist.length }), select: c => { st.sel = c; gridSheet(); drawOverlay(); } };
 })();
