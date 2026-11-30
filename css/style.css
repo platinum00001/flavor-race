@@ -5,7 +5,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--navy);font-famil
 button{font:inherit;cursor:pointer;border:0;color:inherit;background:none;touch-action:manipulation}
 #app{position:fixed;inset:0}
 .screen{position:absolute;inset:0;display:none}.screen.on{display:flex}
-#title{align-items:center;justify-content:center;padding:16px;background:linear-gradient(rgba(15,58,82,.55),rgba(15,58,82,.85)),url(../assets/art/woods-hole-flavor-map.jpg) center/cover}
+#title{align-items:center;justify-content:center;padding:16px;background:linear-gradient(rgba(15,58,82,.55),rgba(15,58,82,.85)),url(../assets/art/woods-hole-flavor-map-lo.jpg) center/cover}
 .t-card{width:min(440px,100%);background:var(--paper);border-radius:20px;padding:20px 18px;box-shadow:0 18px 50px rgba(0,0,0,.4);border:3px solid var(--kraft);text-align:center}
 .t-kicker{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--sea);font-weight:800}
 h1{font-family:var(--display);font-size:46px;margin:4px 0 2px;color:var(--navy);line-height:1}h1 span{color:var(--red);font-style:italic}
@@ -91,7 +91,7 @@ h4{margin:10px 0 6px;color:var(--navy);font-size:14.5px}
 .arr{width:44px;height:44px;border-radius:12px;background:#0f3a52;color:#fff;font-size:17px;flex:none}.arr:disabled{background:#d9d0bb;color:#fff;opacity:.6;cursor:default}
 .arr.sz{background:#efe4c9;color:var(--navy);font-size:18px}
 .sh-mid{flex:1;min-width:0;text-align:center;line-height:1.1}.sh-mid b{display:block;font-family:var(--display);color:var(--navy);font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sh-mid small{font-size:11px;color:#8a7a5a}
-.prog{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px;background:#173f57;border-radius:12px;padding:5px 8px;font-size:14px;white-space:nowrap}
+.prog{flex:1;min-width:0;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:7px;background:#173f57;border-radius:12px;padding:5px 8px;font-size:14px;white-space:nowrap}
 .prog small{font-size:10.5px;opacity:.75;margin-left:1px}.prog .tm b{font-variant-numeric:tabular-nums}
 .dots{display:flex;gap:3px}.dots i{width:9px;height:9px;border-radius:50%;background:#2b5a74;border:1.5px solid var(--c)}.dots i.on{background:var(--c);box-shadow:0 0 6px var(--c)}
 .menu-btn{width:44px;height:44px;font-size:21px}
@@ -113,3 +113,26 @@ h4{margin:10px 0 6px;color:var(--navy);font-size:14.5px}
 @media (max-width:640px){.gwrap{flex-direction:column;align-items:stretch;gap:8px}.ginfo{order:-1}.grid{align-self:center;grid-template-columns:24px repeat(5,44px);grid-auto-rows:44px;gap:5px}}
 @media (max-width:360px){.grid{grid-template-columns:20px repeat(5,40px);grid-auto-rows:40px}.prog .tm{display:none}}
 @media (max-width:400px){.brand{display:none}}
+
+#tiles{position:absolute;left:0;top:0;width:2550px;height:1650px;pointer-events:none;display:none}.detailed #tiles{display:block}
+#detail{display:none}.detailed #detail{display:inline}
+.dl{font:800 7px var(--font);fill:#0f3a52;paint-order:stroke;stroke:#fff;stroke-width:2.2px}.dl.sign{font-size:6.5px;fill:#7a1d22}
+.mapsel{flex:none;height:36px;border-radius:10px;border:0;background:#173f57;color:#fff;font:700 12.5px var(--font);padding:0 4px;max-width:86px}
+.tile{position:absolute;opacity:0;transition:opacity .35s}.tile.on{opacity:1}
+.bob{animation:bob 3.2s ease-in-out infinite;transform-box:fill-box}
+@keyframes bob{50%{transform:translateY(-3px)}}
+.flag{transform-origin:0 -34px;animation:flag 1.4s ease-in-out infinite}@keyframes flag{50%{transform:skewY(8deg) scaleX(.85)}}
+.wv{fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;opacity:0;animation:wv 5s ease-in-out infinite}
+@keyframes wv{0%{opacity:0;transform:translateX(-6px)}50%{opacity:.75}100%{opacity:0;transform:translateX(8px)}}
+.gull{animation:flap .9s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes flap{50%{transform:scaleY(.4)}}
+#vig{opacity:0;transition:opacity .5s}.live #vig{opacity:.5}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chip{min-height:40px;padding:0 14px;border-radius:20px;background:#fff;border:2px solid var(--sea);color:var(--navy);font-weight:800;font-size:13.5px;white-space:nowrap}
+.chip.on{background:var(--sea);color:#fff}
+.chips.float{position:absolute;left:8px;right:62px;top:8px;margin:0;flex-wrap:nowrap;overflow-x:auto;display:none;scrollbar-width:none}
+.live .chips.float{display:flex}.chips.float .chip{box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.live #toast{top:58px}
+.fin{margin-top:4px;background:var(--red)}
+@media (prefers-reduced-motion:reduce){.bob,.flag,.wv,.gull,.cell.av,.pin.quest .halo,.slot.quest{animation:none!important}.tile{transition:none}}
+@media (max-width:420px){.prog{gap:5px;padding:5px 6px;font-size:13px}.dots i{width:7px;height:7px}#hud{gap:4px}}
+.ps{transform:scale(var(--ps,1))}

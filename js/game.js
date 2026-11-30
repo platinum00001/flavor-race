@@ -20,8 +20,10 @@ const st = { start: null, node: 0, filled: new Set(), sel: null, logs: [], pts: 
 const errs = [];
 const cells = () => { const out = []; ORDER.forEach((a, i) => ORDER.forEach((b, j) => { if (j >= i) out.push(i === j ? a : key(a, b)); })); return out; };
 const filledN = () => st.filled.size - 1;
-const unlocked = k => filledN() >= NEED[k];
+const unlocked = k => k === 'T1' || st.open_all;
+const LOCKTXT = 'Check in at Syren Harbour first';
 function avail(c) { if (st.filled.has(c)) return false; const p = c.split('-');
+  if (st.open_all) return true; if (p.length === 1) return false; return p.includes(st.start);
   if (p.length === 1) return [...st.filled].some(f => f.split('-').length === 2 && f.split('-').includes(p[0]));
   return st.filled.has(p[0]) || st.filled.has(p[1]); }
 const fits = (dc, c) => { const ts = tastes(dc); return c.split('-').every(t => ts.includes(t)); };
@@ -51,8 +53,18 @@ const BIZ = M.biz; FOOD.forEach(k => { if (BIZ[k] && BIZ[k].pin) BIZ[k].node = n
 const vp = $('#viewport'), board = $('#board'), ov = $('#ov');
 let cam = { s: 1, x: 0, y: 0 }, player = { x: 0, y: 0 };
 ov.setAttribute('viewBox', `0 0 ${M.W} ${M.H}`);
-function applyCam() { board.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.s})`; }
-function clampCam() { const w = vp.clientWidth, h = vp.clientHeight; cam.s = Math.max(Math.min(w / M.W, h / M.H), Math.min(cam.s, 4));
+const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+let camQ = false;
+function applyCam() { if (camQ) return; camQ = true; requestAnimationFrame(() => { camQ = false; board.style.transform = `translate3d(${cam.x}px,${cam.y}px,0) scale(${cam.s})`; ov.style.setProperty('--ps', Math.min(1, 1.9 / cam.s).toFixed(3)); updateTiles(); }); }
+/* hi-res tiles (full 300 dpi art, 1024 px tiles) load only when zoomed in and in view */
+const tileEls = {};
+let mapMode = localStorage.getItem('flavorRace.map') === 'detailed' ? 'detailed' : 'classic';
+function updateTiles() { if (mapMode !== 'detailed' || !M.tiles || cam.s * (window.devicePixelRatio || 1) < .9) return;
+  const w = vp.clientWidth, h = vp.clientHeight, x0 = -cam.x / cam.s, y0 = -cam.y / cam.s, x1 = x0 + w / cam.s, y1 = y0 + h / cam.s;
+  for (const [r, c, x, y, tw, th] of M.tiles) { const id = r + '_' + c; if (tileEls[id] || x > x1 || y > y1 || x + tw < x0 || y + th < y0) continue;
+    const im = new Image(); im.className = 'tile'; im.alt = ''; im.decoding = 'async'; im.onload = () => im.classList.add('on'); im.src = `assets/art/tiles/hi_${id}.jpg`;
+    im.style.cssText = `left:${x}px;top:${y}px;width:${tw}px;height:${th}px`; $('#tiles').appendChild(im); tileEls[id] = im; } }
+function clampCam() { const w = vp.clientWidth, h = vp.clientHeight; cam.s = Math.max(Math.min(w / M.W, h / M.H), Math.min(cam.s, mapMode === 'detailed' ? 6 : 4));
   cam.x = Math.min(0, Math.max(w - M.W * cam.s, cam.x)); cam.y = Math.min(0, Math.max(h - M.H * cam.s, cam.y));
   if (M.W * cam.s < w) cam.x = (w - M.W * cam.s) / 2; if (M.H * cam.s < h) cam.y = (h - M.H * cam.s) / 2; }
 function centerOn(x, y, s) { if (s) cam.s = s; cam.x = vp.clientWidth / 2 - x * cam.s; cam.y = vp.clientHeight / 2 - y * cam.s; clampCam(); applyCam(); }
@@ -61,22 +73,29 @@ $('#zin').onclick = () => zoomAt(1.4, vp.clientWidth / 2, vp.clientHeight / 2);
 $('#zout').onclick = () => zoomAt(1 / 1.4, vp.clientWidth / 2, vp.clientHeight / 2);
 $('#zme').onclick = () => centerOn(player.x, player.y, Math.max(cam.s, 1.6));
 vp.addEventListener('wheel', e => { e.preventDefault(); const r = vp.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-const ptrs = new Map(); let drag = null, pinch = null;
-vp.addEventListener('pointerdown', e => { if (e.target.closest('.zoom')) return; vp.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-  if (ptrs.size === 1) drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false, target: e.target };
-  else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam.s }; drag = null; } });
+const ptrs = new Map(); let drag = null, pinch = null, glide = null;
+function glideStep() { if (!glide) return; glide.vx *= .92; glide.vy *= .92; cam.x += glide.vx * 16; cam.y += glide.vy * 16; clampCam(); applyCam();
+  if (Math.abs(glide.vx) + Math.abs(glide.vy) < .02) { glide = null; return; } requestAnimationFrame(glideStep); }
+vp.addEventListener('pointerdown', e => { if (e.target.closest('.zoom') || e.target.closest('#clusters')) return; glide = null; vp.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  const r = vp.getBoundingClientRect();
+  if (ptrs.size === 1) drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false, target: e.target, edge: e.clientX - r.left < 22, lt: performance.now(), lx: e.clientX, ly: e.clientY, vx: 0, vy: 0 };
+  else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam.s, mx: (a[0] + b[0]) / 2, done: false }; drag = null; } });
 vp.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-  if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()], r = vp.getBoundingClientRect(); const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    zoomAt(pinch.s * d / pinch.d / cam.s, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); return; }
+  if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()], r = vp.getBoundingClientRect(); const d = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2;
+    if (!pinch.done && Math.abs(mx - pinch.mx) > 90 && Math.abs(d - pinch.d) < 40) { pinch.done = true; navStep(mx > pinch.mx ? -1 : 1); toast(mx > pinch.mx ? '◀ Previous panel' : 'Next panel ▶'); return; }
+    if (!pinch.done) zoomAt(pinch.s * d / pinch.d / cam.s, mx - r.left, (a[1] + b[1]) / 2 - r.top); return; }
   if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 8) drag.moved = true;
-    if (drag.moved) { cam.x = drag.cx + dx; cam.y = drag.cy + dy; clampCam(); applyCam(); } } });
+    if (drag.edge) { if (dx > 80 && Math.abs(dy) < 60) { drag.edge = false; drag.moved = true; drag.noPan = true; navStep(-1); toast('◀ Previous panel'); } else if (dx < 80) return; }
+    if (drag.moved && !drag.noPan) { const now = performance.now(), dt = Math.max(1, now - drag.lt); drag.vx = (e.clientX - drag.lx) / dt; drag.vy = (e.clientY - drag.ly) / dt; drag.lt = now; drag.lx = e.clientX; drag.ly = e.clientY;
+      cam.x = drag.cx + dx; cam.y = drag.cy + dy; clampCam(); applyCam(); } } });
 const up = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
   if (drag && !drag.moved && ptrs.size === 0) { const r = vp.getBoundingClientRect(); tapBoard((e.clientX - r.left - cam.x) / cam.s, (e.clientY - r.top - cam.y) / cam.s, drag.target); }
+  else if (drag && drag.moved && !drag.noPan && !RM && performance.now() - drag.lt < 80) { glide = { vx: drag.vx, vy: drag.vy }; requestAnimationFrame(glideStep); }
   if (ptrs.size === 0) drag = null; };
-vp.addEventListener('pointerup', up); vp.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); drag = null; pinch = null; });
+vp.addEventListener('pointerup', up);
 
 /* ---------- pins (spread apart so each is a big tap target) ---------- */
-const EXIT = { name: 'Woods Hole Road → Falmouth', pin: [2124.7, 507.9] };
+const EXIT = { name: 'Woods Hole Road → Falmouth', pin: M.falmouth || [2124.7, 507.9] };
 const PIN = {};
 function layoutPins() {
   FOOD.filter(k => k !== 'L5').forEach(k => { PIN[k] = { x: BIZ[k].pin[0], y: BIZ[k].pin[1], ax: BIZ[k].pin[0], ay: BIZ[k].pin[1] }; });
@@ -90,19 +109,78 @@ function layoutPins() {
 function drawOverlay() {
   let h = '';
   for (const [k, b] of Object.entries(BIZ)) { const [x, y, w, hh] = b.slot; h += `<rect class="slot ${D[k] ? 'food' : ''} ${D[k] && st.sel && providers(st.sel).includes(k) && unlocked(k) ? 'quest' : ''}" data-k="${k}" x="${x}" y="${y}" width="${w}" height="${hh}" rx="10"/>`; }
+  h += detailLayer() + animLayer() + vignette();
   h += '<polyline id="trail" fill="none" stroke="#c8323a" stroke-width="4" stroke-dasharray="8 6" stroke-linecap="round" points=""/>';
   const pv = st.sel ? providers(st.sel) : [];
   for (const k of FOOD) { const p = PIN[k], un = unlocked(k), hot = un && pv.includes(k), vis = st.visited.has(k);
     const fill = !un ? '#9aa3a8' : vis ? '#5fb7a8' : '#c8323a';
     h += `<line x1="${p.ax}" y1="${p.ay}" x2="${p.x}" y2="${p.y}" stroke="#0f3a52" stroke-width="2" opacity=".6"/><circle cx="${p.ax}" cy="${p.ay}" r="3" fill="#0f3a52"/>`;
-    h += `<g class="pin ${hot ? 'quest' : ''} ${un ? '' : 'locked'}" data-k="${k}" transform="translate(${p.x},${p.y})"><circle class="halo" r="16"/>
+    h += `<g class="pin ${hot ? 'quest' : ''} ${un ? '' : 'locked'}" data-k="${k}" transform="translate(${p.x},${p.y})"><g class="ps"><g class="bob" style="animation-delay:-${(FOOD.indexOf(k) * .37).toFixed(2)}s"><circle class="halo" r="16"/>
+      ${k === 'T1' || k === 'L5' ? `<line x1="0" y1="-17" x2="0" y2="-40" stroke="#0f3a52" stroke-width="2.5"/><path class="flag" d="M0 -40 L20 -35 L0 -29Z" fill="${k === 'T1' ? '#c8323a' : '#F4A62A'}"/>` : ''}
       <circle r="17" fill="${fill}" stroke="#fff" stroke-width="3.5"/>${un ? `<text y="5.5" text-anchor="middle" font-size="15" font-weight="800" fill="#fff">${vis ? '✓' : FOOD.indexOf(k) + 1}</text>`
       : '<path d="M-5 -1v-3a5 5 0 0 1 10 0v3" fill="none" stroke="#fff" stroke-width="2.4"/><rect x="-7" y="-1" width="14" height="10" rx="2" fill="#fff"/>'}
-      ${k === 'L5' ? `<text y="-24" text-anchor="middle" class="pl">Cape Island Café · Falmouth</text>` : ''}</g>`; }
-  h += `<g id="me"><circle r="18" fill="${T[st.start][1]}" opacity=".35"><animate attributeName="r" values="13;22;13" dur="1.6s" repeatCount="indefinite"/></circle><circle r="11" fill="${T[st.start][1]}" stroke="#fff" stroke-width="3.5"/><circle cy="-3" r="3.2" fill="#0f3a52"/></g>`;
+      ${k === 'L5' ? `<text y="-46" text-anchor="middle" class="pl">Cape Island Café · Falmouth</text>` : ''}</g></g></g>`; }
+  h += `<g id="me"><g class="ps"><circle r="18" fill="${T[st.start][1]}" opacity=".35"><animate attributeName="r" values="13;22;13" dur="1.6s" repeatCount="indefinite"/></circle><circle r="11" fill="${T[st.start][1]}" stroke="#fff" stroke-width="3.5"/><circle cy="-3" r="3.2" fill="#0f3a52"/></g></g>`;
   ov.innerHTML = h; placeMe();
 }
 function placeMe() { const g = $('#me'); if (g) g.setAttribute('transform', `translate(${player.x},${player.y})`); }
+
+/* ---------- live layer: waves, gulls, ferry, car (skipped for reduced motion) ---------- */
+function animLayer() { if (RM) return '';
+  let h = '<g id="anim" pointer-events="none">';
+  (M.water || []).slice(0, 46).forEach(([x, y], i) => { h += `<g transform="translate(${x},${y})"><path class="wv" style="animation-delay:-${(i * .53 % 5).toFixed(2)}s" d="M-12 0q6-5 12 0t12 0"/></g>`; });
+  const wt = (M.water || []).filter(p => p[1] > 900); if (wt.length > 1) { let a = wt[0], b = wt[1], bd = 0;
+    for (const p of wt) for (const q of wt) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d > bd && d < 700) { bd = d; a = p; b = q; } }
+    h += `<g><path d="M-16 0 L14 0 L20 -6 L-12 -6Z M-8 -6 L-8 -14 L8 -14 L8 -6" fill="#fff" stroke="#0f3a52" stroke-width="2"/><path d="M-20 3 q10 4 20 0 t20 0" fill="none" stroke="#fff" stroke-width="2" opacity=".8"/>
+      <animateMotion dur="70s" repeatCount="indefinite" keyPoints="0;1;1;0;0" keyTimes="0;.45;.5;.95;1" calcMode="linear" path="M${a[0]},${a[1]} L${b[0]},${b[1]}"/></g>`; }
+  const road = path(nearest(...BIZ.T2.pin), BIZ.L5.node); if (road.length > 3) {
+    h += `<g><rect x="-7" y="-4" width="14" height="8" rx="3" fill="#c8323a" stroke="#fff" stroke-width="1.5"/><animateMotion dur="34s" repeatCount="indefinite" rotate="auto" keyPoints="0;1;1;0;0" keyTimes="0;.47;.5;.97;1" calcMode="linear" path="M${road.map(i => N[i].join(',')).join(' L')}"/></g>`; }
+  const [mx, my, mw, mh] = M.mapRect;
+  [[mx + 80, my + 160, mx + mw * .55, my + 60, 46], [mx + mw * .5, my + mh * .8, mx + 60, my + mh * .45, 58], [mx + 200, my + mh * .3, mx + mw * .45, my + mh * .7, 52]].forEach(([x1, y1, x2, y2, d], i) => {
+    h += `<g><path class="gull" style="animation-delay:-${i * .3}s" d="M-9 0q4.5-7 9 0q4.5-7 9 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+      <animateMotion dur="${d}s" repeatCount="indefinite" path="M${x1},${y1} Q${(x1 + x2) / 2},${Math.min(y1, y2) - 120} ${x2},${y2} T${x1},${y1}"/></g>`; });
+  return h + '</g>'; }
+function vignette() { const holes = FOOD.map(k => PIN[k] ? `<circle cx="${PIN[k].x}" cy="${PIN[k].y}" r="150" fill="url(#vg)"/>` : '').join('');
+  return `<defs><radialGradient id="vg"><stop offset="40%" stop-color="#000"/><stop offset="100%" stop-color="#000" stop-opacity="0"/></radialGradient>
+    <mask id="vmask"><rect width="${M.W}" height="${M.H}" fill="#fff"/>${holes}</mask></defs><rect id="vig" width="${M.W}" height="${M.H}" fill="#0f3a52" mask="url(#vmask)" pointer-events="none"/>`; }
+
+/* ---------- Detailed map: OSM building footprints, docks, drawbridge, awnings + signs (same coordinate space as Classic) ---------- */
+let detailSvg = null;
+function detailLayer() { if (detailSvg !== null) return detailSvg; const Dt = M.detail || { bld: [], pier: [], bridge: [] };
+  const pts = r => r.map(p => p.join(',')).join(' ');
+  const near = r => { const [x, y] = r[0]; return FOOD.some(k => BIZ[k].pin && Math.hypot(BIZ[k].pin[0] - x, BIZ[k].pin[1] - y) < 260); };
+  const ROOF = ['#c9714f', '#8c9cab', '#d9be86', '#a3655a', '#7f9a8a'];
+  let h = `<g id="detail" pointer-events="none"><defs><pattern id="awn" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="3" height="6" fill="#c8323a"/><rect x="3" width="3" height="6" fill="#fff"/></pattern></defs>`;
+  Dt.pier.forEach(r => { h += `<polyline points="${pts(r)}" fill="${r.length > 3 && r[0][0] === r[r.length - 1][0] ? '#b98a55' : 'none'}" stroke="#6b4a2b" stroke-width="2.4" stroke-linejoin="round" opacity=".9"/>`; });
+  Dt.bld.filter(near).forEach((r, i) => { h += `<polygon points="${pts(r)}" fill="${ROOF[i % ROOF.length]}" fill-opacity=".62" stroke="#2a2a2a" stroke-width="1.1" stroke-linejoin="round"/>`; });
+  Dt.bridge.forEach(r => { h += `<polyline points="${pts(r)}" fill="none" stroke="#1e2a33" stroke-width="9" stroke-linecap="butt"/><polyline points="${pts(r)}" fill="none" stroke="#ffcf6a" stroke-width="2" stroke-dasharray="2 3"/>`; });
+  if (Dt.bridge[0]) { const [x, y] = Dt.bridge[0][0]; h += `<text x="${x + 8}" y="${y + 18}" class="dl">Eel Pond drawbridge</text>`; }
+  FOOD.forEach(k => { const b = BIZ[k]; if (!b.pin) return; const [x, y] = b.pin;
+    h += `<path d="M${x - 9},${y - 4} h18 l-3,5 h-12z" fill="url(#awn)" stroke="#1e2a33" stroke-width=".8"/><text x="${x}" y="${y + 9}" text-anchor="middle" class="dl sign">${D[k].name.replace(/ (Bar & Restaurant|World Famous Raw Bar|Bakery & Café|& General Store|Leeside Pub)$/, '')}</text>`; });
+  return (detailSvg = h + '</g>'); }
+function setMapMode(m, quiet) { mapMode = m === 'detailed' ? 'detailed' : 'classic'; localStorage.setItem('flavorRace.map', mapMode);
+  vp.classList.toggle('detailed', mapMode === 'detailed'); $('#mapSel').value = mapMode; $('#mMap').textContent = `🗺️ Map: ${mapMode === 'detailed' ? 'Detailed' : 'Classic'}`;
+  clampCam(); applyCam(); if (!quiet) toast(mapMode === 'detailed' ? 'Detailed map: hi-res art + buildings, docks and signs' : 'Classic map'); }
+$('#mapSel').onchange = e => { SFX.play('tap'); setMapMode(e.target.value); };
+
+/* ---------- Live Map: restaurant clusters ---------- */
+const CLUSTERS = [
+  { id: 'eel', name: 'Eel Pond & Drawbridge', ks: ['T1', 'T4', 'B1', 'B3'] },
+  { id: 'water', name: 'Water Street', ks: ['T3', 'L3', 'T2'] },
+  { id: 'ferry', name: 'Luscombe & Ferry', ks: ['B2', 'B4', 'L4', 'B5'] },
+  { id: 'fal', name: 'Falmouth', ks: ['L5'] }];
+function zoomCluster(id) { const c = CLUSTERS.find(x => x.id === id); if (!c) return; const ps = c.ks.map(k => PIN[k]).filter(Boolean);
+  const xs = ps.map(p => p.x), ys = ps.map(p => p.y), pad = 110, bw = Math.max(...xs) - Math.min(...xs) + pad * 2, bh = Math.max(...ys) - Math.min(...ys) + pad * 2;
+  const s = Math.min(vp.clientWidth / bw, vp.clientHeight / bh, 3); centerOn((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, s);
+  st.cluster = id; document.querySelectorAll('[data-cl]').forEach(b => b.classList.toggle('on', b.dataset.cl === id)); }
+function renderLive() { st.view = 'live';
+  $('#shBody').innerHTML = `<p class="muted">Live Map shows just the restaurant areas. Tap a chip to jump between clusters, then a row or pin to go there. Double-tap a pin to open its card.</p>
+    <div class="chips">${CLUSTERS.map(c => `<button class="chip" data-cl="${c.id}">${c.name}</button>`).join('')}</div>
+    ${CLUSTERS.map(c => `<h4>${c.name}</h4><div class="lst">${c.ks.map(listRow).join('')}</div>`).join('')}`;
+  $('#shBody').querySelectorAll('[data-cl]').forEach(b => b.onclick = () => { SFX.play('tap'); zoomCluster(b.dataset.cl); });
+  bindRows(); if (!st.cluster) st.cluster = 'eel'; requestAnimationFrame(() => zoomCluster(st.cluster)); }
+$('#clusters').innerHTML = CLUSTERS.map(c => `<button class="chip" data-cl="${c.id}">${c.name}</button>`).join('');
+$('#clusters').onclick = e => { const b = e.target.closest('[data-cl]'); if (b) { SFX.play('tap'); zoomCluster(b.dataset.cl); } };
 
 /* ---------- movement ---------- */
 let walk = null;
@@ -116,19 +194,23 @@ function stepWalk(now) { if (!walk) return; const dt = Math.min(.05, (now - walk
   if (sx < w * .25 || sx > w * .75 || sy < h * .25 || sy > h * .75) { cam.x += (w / 2 - sx) * .08; cam.y += (h / 2 - sy) * .08; clampCam(); applyCam(); }
   if (walk.i >= walk.p.length - 1) { const cb = walk.onArrive; walk = null; $('#trail').setAttribute('points', ''); cb && cb(); return; }
   requestAnimationFrame(stepWalk); }
+let lastTap = {};
+function tapPin(k) { const now = performance.now();
+  if (lastTap.k === k && now - lastTap.t < 380) { lastTap = {}; if (D[k]) { focusPin(k); openRestaurant(k); } return; }
+  lastTap = { k, t: now }; pickBiz(k); }
 function tapBoard(x, y, target) {
-  const el = target && target.closest && target.closest('[data-k]'); if (el) return pickBiz(el.dataset.k);
-  for (const k of FOOD) { const p = PIN[k]; if (Math.hypot(p.x - x, p.y - y) < 26) return pickBiz(k); }
+  const el = target && target.closest && target.closest('[data-k]'); if (el) return tapPin(el.dataset.k);
+  for (const k of FOOD) { const p = PIN[k]; if (Math.hypot(p.x - x, p.y - y) < 26) return tapPin(k); }
   const [mx, my, mw, mh] = M.mapRect; if (x < mx || y < my || x > mx + mw || y > my + mh) return;
   SFX.play('tap'); goTo(nearest(x, y));
 }
 function pickBiz(k) { SFX.play('tap'); const b = BIZ[k];
   if (!D[k]) return toast(`${b.name} is a wellness partner on the map, not a flavor stop.`);
-  if (!unlocked(k)) { SFX.play('no'); return toast(`🔒 ${D[k].name} unlocks after ${NEED[k]} new grid cell${NEED[k] > 1 ? 's' : ''} (you have ${filledN()}).`); }
+  if (!unlocked(k)) { SFX.play('no'); return toast(`🔒 ${D[k].name}: ${LOCKTXT}.`); }
   if (st.node === b.node) return arrive(k);
   toast(k === 'L5' ? 'Heading up Woods Hole Road toward Falmouth…' : `Walking to ${D[k].name}…`); goTo(b.node, () => arrive(k)); }
 function arrive(k) {
-  if (k === 'L5' && !st.visited.has('L5')) return modal(`<span class="t-lane">Shining Sea Bikeway · 3.3 mi</span><h2>On to Falmouth</h2><p class="q-p">You ride the old railroad bed along Vineyard Sound, past Nobska and Surf Drive, into Falmouth Village and up Gifford Street.</p><p class="q-p"><b>Cape Island Café</b> · 316 Gifford St. Log one dish here to finish Leg 1.</p><button class="big-btn" id="mOk">Arrive at Cape Island Café</button>`, () => openRestaurant(k));
+  if (k === 'L5' && !st.visited.has('L5')) return modal(`<span class="t-lane">Shining Sea Bikeway · 3.3 mi</span><h2>On to Falmouth</h2><p class="q-p">You ride the old railroad bed along Vineyard Sound, past Nobska and Surf Drive, into Falmouth Village and up Gifford Street.</p><p class="q-p"><b>Cape Island Café</b> · 316 Gifford St, our featured FlavorQuest pilot café (5% off FlavorQuest-taste items after a verified log).</p><button class="big-btn" id="mOk">Arrive at Cape Island Café</button>`, () => openRestaurant(k));
   openRestaurant(k); }
 
 /* ---------- sheet: 5x5 grid + guidance ---------- */
@@ -142,14 +224,15 @@ function renderGrid() { st.open = null; st.view = 'grid';
   let guide = '';
   if (st.sel && avail(st.sel)) { const pv = providers(st.sel);
     guide = `<h4>${label(st.sel)}: where to find it</h4><div class="prov">${pv.map(k => { const un = unlocked(k), n = D[k].dishes.filter(d => fits(d[1], st.sel));
-      return `<button class="pv ${un ? '' : 'lk'}" data-k="${k}"><b>${un ? '' : '🔒 '}${D[k].name}</b><small>${un ? n.slice(0, 2).map(d => d[0]).join(' · ') + (n.length > 2 ? ` +${n.length - 2} more` : '') : `unlocks at ${NEED[k]} cells`}</small></button>`; }).join('') || '<p class="muted">No mapped dish yet. Try another cell.</p>'}</div>`; }
+      return `<button class="pv ${un ? '' : 'lk'}" data-k="${k}"><b>${un ? '' : '🔒 '}${D[k].name}</b><small>${un ? n.slice(0, 2).map(d => d[0]).join(' · ') + (n.length > 2 ? ` +${n.length - 2} more` : '') : LOCKTXT}</small></button>`; }).join('') || '<p class="muted">No mapped dish yet. Try another cell.</p>'}</div>`; }
   else guide = `<p class="muted">Tap a glowing <b>+</b> cell to pick your next flavor. The map lights up the restaurants that serve it.</p>`;
-  const next = STOPS.find(([k, n]) => n > filledN());
+
   $('#shBody').innerHTML = `<div class="gwrap">${g}<div class="ginfo"><div class="q-h"><span class="tag">Leg 1</span><h3>Woods Hole → Falmouth</h3></div>
-    <p class="q-p">${st.done ? 'Leg 1 complete. Keep filling the grid.' : `Cells filled: <b>${filledN()}</b>. ${next ? `Next unlock: <b>${D[next[0]].name}</b> at ${next[1]}.` : 'Cape Island Café is open, head up Woods Hole Road.'}`}</p>
+    <p class="q-p">${st.done ? 'Run finished. Keep filling the grid.' : !st.open_all ? 'First: check in at <b>Syren Harbour</b> and log a dish. That opens every pin on the map.' : `Grid: <b>${st.filled.size}</b> / 15. Every restaurant is open, including <b>Cape Island Café</b> in Falmouth.`}</p>${st.open_all && !st.done ? '<button class="mini fin" id="finBtn">Finish run</button>' : ''}
     <p class="muted">${avs.length} flavor${avs.length === 1 ? '' : 's'} open next.</p></div></div>${guide}`;
-  $('#shBody').querySelectorAll('.cell').forEach(el => el.onclick = () => { const c = el.dataset.c; if (!avail(c)) { SFX.play('no'); return toast(st.filled.has(c) ? `${label(c)} is already filled` : `${label(c)} is locked. Fill a neighbour in its row first.`); }
+  $('#shBody').querySelectorAll('.cell').forEach(el => el.onclick = () => { const c = el.dataset.c; if (!avail(c)) { SFX.play('no'); return toast(st.filled.has(c) ? `${label(c)} is already filled` : (st.open_all ? `${label(c)} is filled` : `${label(c)} opens after your Syren Harbour log. Start with a ${T[st.start][0]} pair.`)); }
     SFX.play('taste', c.split('-')[0]); st.sel = c; render(); drawOverlay(); });
+  const fb = $('#finBtn'); if (fb) fb.onclick = () => askFinish();
   $('#shBody').querySelectorAll('.pv').forEach(el => el.onclick = () => { if (!unlocked(el.dataset.k)) { focusPin(el.dataset.k); openRestaurant(el.dataset.k); } else pickBiz(el.dataset.k); });
 }
 function renderRest(k) { st.open = k; st.view = 'rest'; const r = D[k], b = BIZ[k];
@@ -157,7 +240,7 @@ function renderRest(k) { st.open = k; st.view = 'rest'; const r = D[k], b = BIZ[
   const rows = r.dishes.map(([n, c, sug], i) => { const ts = tastes(c), gives = avs.filter(x => fits(c, x)), hit = st.sel && gives.includes(st.sel);
     const lg = st.logs.some(l => l.slot === k && l.dish === n);
     return `<button class="dish ${hit ? 'fits' : ''} ${lg ? 'logged' : ''}" data-i="${i}" data-combo="${c}"><span class="pips">${ts.map(t => icon(t, 16)).join('')}</span><span class="dn">${n}<small>${cname(c)}${sug ? ' · suggested, confirm on menu' : ''}${lg ? ' · logged' : ''}</small></span>${gives.length ? `<span class="gv">fills ${gives.length}</span>` : ''}</button>`; }).join('');
-  const status = !un ? `<div class="banner lk">🔒 Locked. Fill ${NEED[k]} new grid cell${NEED[k] > 1 ? 's' : ''} to open it (you have ${filledN()}).</div>`
+  const status = !un ? `<div class="banner lk">🔒 Locked. ${LOCKTXT}: log one dish there and every pin opens.</div>`
     : !here ? `<div class="banner">${walk ? 'Walking there…' : 'You are not here yet.'} ${walk ? '' : '<button class="mini" id="walkBtn">Walk here</button>'}</div>` : '';
   $('#shBody').innerHTML = `<div class="r-head"><button class="back" id="rClose" aria-label="Back">←</button><h3>${r.name}<small>${r.addr}${b.tag ? ' · ' + b.tag : ''}</small></h3></div>
     ${status}${st.sel ? `<p class="muted">Looking for <b>${label(st.sel)}</b>. Highlighted dishes fill it.</p>` : ''}
@@ -184,18 +267,20 @@ function logDish(k, i) {
   else { SFX.play('log'); toast(`Logged ${n} · +${gained} (no open cell)`); }
   addPts(gained); hud(); if (st.open === k) render();
   const newly = FOOD.filter(unlocked).filter(x => !before.includes(x));
-  if (k === 'L5') return finish();
+  if (k === 'T1' && !st.open_all) { st.open_all = true; newly.push(...FOOD.filter(x => x !== 'T1')); }
   drawOverlay();
-  if (newly.length) setTimeout(() => { SFX.play('quest'); modal(`<span class="t-lane">Unlocked</span><h2>${newly.map(x => D[x].name).join(' & ')}</h2><p class="q-p">${newly.includes('L5') ? 'Woods Hole Road is open. Ride to <b>Cape Island Café</b> in Falmouth to finish the leg.' : 'New pins are open on the map. Pick your next flavor on the grid.'}</p><button class="big-btn" id="mOk">Back to the grid</button>`, () => { gridSheet(); drawOverlay(); }); }, 650);
+  if (st.filled.size >= 15) return finish();
+  if (newly.length) setTimeout(() => { SFX.play('quest'); modal(`<span class="t-lane">Everything is open</span><h2>Woods Hole &amp; Falmouth unlocked</h2><p class="q-p">Your Syren Harbour post opened every pin: all of Water Street, Eel Pond and Luscombe Ave, plus Woods Hole Road to <b>Cape Island Café</b> in Falmouth. Walk anywhere and log any dish to fill the grid.</p><button class="big-btn" id="mOk">Back to the grid</button>`, () => { gridSheet(); drawOverlay(); }); }, 650);
   else setTimeout(() => { if (!st.open || st.open === k) gridSheet(); }, 900);
 }
-function finish() { st.done = true; const ms = Date.now() - st.t0; st.doneMs = ms; $('#tmr').textContent = fmt(ms); const prev = JSON.parse(localStorage.getItem('flavorRace.leg1.best') || 'null');
+function askFinish() { modal(`<h2>Finish this run?</h2><p class="q-p">Your time stops at ${fmt(Date.now() - st.t0)} with ${st.filled.size} / 15 cells.</p><button class="big-btn" id="mOk">Finish</button><button class="ghost" id="mNo">Keep playing</button>`, () => finish()); $('#mNo').onclick = () => { $('#modal').hidden = true; }; }
+function finish() { if (st.done) return; st.done = true; const ms = Date.now() - st.t0; st.doneMs = ms; $('#tmr').textContent = fmt(ms); const prev = JSON.parse(localStorage.getItem('flavorRace.leg1.best') || 'null');
   const nb = !prev || ms < prev.ms; if (nb) localStorage.setItem('flavorRace.leg1.best', JSON.stringify({ ms, pts: st.pts }));
-  setTimeout(() => { SFX.play('quest'); modal(`<span class="t-lane">Leg 1 complete</span><h2>You reached Cape Island Café!</h2>
+  setTimeout(() => { SFX.play('quest'); modal(`<span class="t-lane">Leg 1 complete</span><h2>${st.filled.size >= 15 ? 'Grid complete!' : 'Run finished'}</h2>
     <div class="stat"><span>Time</span><b>${fmt(ms)}</b></div><div class="stat"><span>Best</span><b>${fmt(nb ? ms : prev.ms)}${nb ? ' · new best' : ''}</b></div>
     <div class="stat"><span>Points</span><b>${st.pts}</b></div><div class="stat"><span>Grid cells</span><b>${st.filled.size} / 15</b></div><div class="stat"><span>Dishes logged</span><b>${st.logs.length}</b></div>
     <p class="muted">Promo: 5% off any FlavorQuest-taste item at Cape Island Café (redeem after a verified log).</p>
-    <button class="big-btn" id="mOk">Keep filling the grid</button>`, () => { gridSheet(); drawOverlay(); }); }, 700); }
+    ${st.visited.has('L5') ? '' : '<p class="muted">Featured stop you have not visited yet: Cape Island Café, 316 Gifford St, Falmouth.</p>'}<button class="big-btn" id="mOk">Keep filling the grid</button>`, () => { gridSheet(); drawOverlay(); }); }, 700); }
 
 /* ---------- ui helpers ---------- */
 function hud() { $("#pts").textContent = st.pts; $("#cmb").textContent = st.filled.size;
@@ -214,13 +299,14 @@ function qrSvg() { let r = ''; for (let y = 0; y < 9; y++) for (let x = 0; x < 9
 /* ---------- panel history (◀ ▶ arrows, swipe, back) ---------- */
 let hist = [], idx = -1;
 const same = (a, b) => a && b && a.v === b.v && a.k === b.k;
-const TITLES = { grid: 'Flavor grid', rest: 'Restaurant', checkin: 'Check-in', list: 'All restaurants', progress: 'Progress', howto: 'How to play' };
+const TITLES = { live: 'Live map', grid: 'Flavor grid', rest: 'Restaurant', checkin: 'Check-in', list: 'All restaurants', progress: 'Progress', howto: 'How to play' };
 function go(v) { if (same(hist[idx], v)) return render(); hist = hist.slice(0, idx + 1); hist.push(v); idx = hist.length - 1; render(); }
 function navStep(d) { const n = idx + d; if (n < 0 || n >= hist.length) return; idx = n; SFX.play('tap'); render(); }
 function render() { const v = hist[idx]; if (!v) return;
   if (v.v === 'grid') renderGrid(); else if (v.v === 'rest') renderRest(v.k); else if (v.v === 'checkin') renderCheckin(v.k);
-  else if (v.v === 'list') renderList(); else if (v.v === 'progress') renderProgress(); else if (v.v === 'howto') renderHowto();
+  else if (v.v === 'list') renderList(); else if (v.v === 'live') renderLive(); else if (v.v === 'progress') renderProgress(); else if (v.v === 'howto') renderHowto();
   if (v.v !== 'rest' && v.v !== 'checkin') st.open = null;
+  vp.classList.toggle('live', v.v === 'live');
   $('#shTitle').textContent = v.k && D[v.k] ? D[v.k].name : TITLES[v.v];
   $('#shStep').textContent = `${idx + 1} / ${hist.length}`;
   $('#hBack').disabled = idx <= 0; $('#hFwd').disabled = idx >= hist.length - 1; $('#shBody').scrollTop = 0; }
@@ -244,15 +330,21 @@ document.addEventListener('pointerdown', e => { if (!$('#menu').hidden && !e.tar
 $('#menu').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; const m = b.dataset.m; SFX.play('tap');
   if (m === 'sound') { SFX.toggle(); b.textContent = `Sound: ${SFX.on ? 'on' : 'off'}`; return; }
   closeMenu();
+  if (m === 'mapmode') { setMapMode(mapMode === 'detailed' ? 'classic' : 'detailed'); return; }
   if (m === 'overview') { centerOn(M.W / 2, M.H / 2, .01); toast('Whole Woods Hole Flavor Map'); }
+  else if (m === 'finish') { if (st.open_all && !st.done) askFinish(); else toast(st.done ? 'This run is already finished.' : 'Log a dish at Syren Harbour first.'); }
   else if (m === 'restart') modal(`<h2>Restart the run?</h2><p class="q-p">Your grid, points and timer reset. Your best time stays saved.</p><button class="big-btn" id="mOk">Restart</button><button class="ghost" id="mNo">Keep playing</button>`, () => location.reload());
   else go({ v: m }); 
   const no = $('#mNo'); if (no) no.onclick = () => { $('#modal').hidden = true; }; };
 function tasteSet(k) { const s = new Set(); D[k].dishes.forEach(d => tastes(d[1]).forEach(t => s.add(t))); return ORDER.filter(t => s.has(t)); }
+function listRow(k) { const un = unlocked(k), vis = st.visited.has(k);
+    return `<button class="lr ${un ? '' : 'lk'}" data-k="${k}"><span class="ln">${FOOD.indexOf(k) + 1}</span><span class="lt"><b>${D[k].name}</b><small>${un ? D[k].addr : LOCKTXT}</small><span class="pips">${tasteSet(k).map(t => icon(t, 15)).join('')}</span></span>
+      <span class="ls ${vis ? 'v' : un ? 'o' : 'l'}">${vis ? '✓ Visited' : un ? 'Open' : '🔒 Syren first'}</span></button>`; }
+function bindRows() { $('#shBody').querySelectorAll('.lr').forEach(el => el.onclick = () => { const k = el.dataset.k; SFX.play('tap'); focusPin(k); openRestaurant(k); if (unlocked(k) && st.node !== BIZ[k].node) pickBiz(k); }); }
 function renderList() { st.view = 'list';
   const row = k => { const un = unlocked(k), vis = st.visited.has(k);
     return `<button class="lr ${un ? '' : 'lk'}" data-k="${k}"><span class="ln">${FOOD.indexOf(k) + 1}</span><span class="lt"><b>${D[k].name}</b><small>${D[k].addr}</small><span class="pips">${tasteSet(k).map(t => icon(t, 15)).join('')}</span></span>
-      <span class="ls ${vis ? 'v' : un ? 'o' : 'l'}">${vis ? '✓ Visited' : un ? 'Open' : `🔒 ${NEED[k]} cells`}</span></button>`; };
+      <span class="ls ${vis ? 'v' : un ? 'o' : 'l'}">${vis ? '✓ Visited' : un ? 'Open' : '🔒 Syren first'}</span></button>`; };
   $('#shBody').innerHTML = `<h4>Woods Hole · Water Street</h4><div class="lst">${FOOD.filter(k => k !== 'L5').map(row).join('')}</div>
     <h4>Falmouth</h4><div class="lst">${row('L5')}</div><p class="muted">More Falmouth spots join this list as the Falmouth leg opens.</p>`;
   $('#shBody').querySelectorAll('.lr').forEach(el => el.onclick = () => { const k = el.dataset.k; SFX.play('tap'); focusPin(k); openRestaurant(k); if (unlocked(k) && st.node !== BIZ[k].node) pickBiz(k); }); }
@@ -267,7 +359,7 @@ function renderHowto() { st.view = 'howto';
     <li>Tap a glowing <b>+</b> cell. The panel lists the restaurants that serve it, and their pins glow on the map.</li>
     <li>Tap a pin, a border ad, or a list row to <b>walk there</b> along the real Woods Hole streets. Drag to pan, pinch or use +/− to zoom.</li>
     <li>At the restaurant, <b>scan the QR</b> to check in (+5), then <b>log a dish</b>. It fills the cell and earns points.</li>
-    <li>Filling cells <b>unlocks</b> more pins. At 6 new cells Woods Hole Road opens to <b>Cape Island Café</b> in Falmouth. Log a dish there to finish Leg 1.</li>
+    <li><b>Syren Harbour is the only gate.</b> Check in there and log one dish, and every pin opens: all of Woods Hole plus Woods Hole Road to <b>Cape Island Café</b> in Falmouth.</li><li>After that, walk anywhere and log any dish to fill any cell. The run ends when the grid is full, or tap <b>Finish run</b> (grid panel or ☰ menu) to stop the clock.</li>
     <li>Use ◀ ▶ (or swipe) to move through panel history, and ☰ for the restaurant list, progress and map overview.</li></ol>`; }
 setInterval(() => { if (st.t0 && !st.done) $('#tmr').textContent = fmt(Date.now() - st.t0); }, 1000);
 
@@ -277,12 +369,12 @@ function begin() {
   $('#title').classList.remove('on'); $('#game').classList.add('on'); st.t0 = Date.now(); st.filled.add(st.start);
   layoutPins();
   const sy = BIZ.T1.pin; st.node = nearest(sy[0] + 34, sy[1] + 30); if (st.node === BIZ.T1.node) st.node = nearest(sy[0] + 60, sy[1] + 40);
-  [player.x, player.y] = N[st.node]; hud(); gridSheet(); drawOverlay();
+  [player.x, player.y] = N[st.node]; setMapMode(mapMode, true); hud(); gridSheet(); drawOverlay();
   requestAnimationFrame(() => centerOn(player.x, player.y, Math.max(1.3, vp.clientWidth / 460)));
   toast(`${T[st.start][0]} is on your grid. Tap a glowing + cell for your next flavor.`);
 }
 window.addEventListener('resize', () => { if (st.start) { clampCam(); applyCam(); } });
 window.addEventListener('error', e => errs.push(String(e.message)));
 window.FR = { state: () => ({ view: hist[idx] && hist[idx].v, start: st.start, node: st.node, filled: [...st.filled], sel: st.sel, pts: st.pts, open: st.open, done: st.done, checked: [...st.checked], visited: [...st.visited], walking: !!walk, unlocked: FOOD.filter(unlocked), avail: cells().filter(avail) }),
-  biz: BIZ, dishes: D, providers, pickBiz, errs, view: () => hist[idx] && hist[idx].v, hist: () => ({ idx, n: hist.length }), select: c => { st.sel = c; gridSheet(); drawOverlay(); } };
+  biz: BIZ, dishes: D, providers, pickBiz, errs, setMapMode, mapMode: () => mapMode, pins: () => JSON.stringify(PIN), zoomCluster, cam: () => ({ ...cam }), tiles: () => Object.keys(tileEls).length, view: () => hist[idx] && hist[idx].v, hist: () => ({ idx, n: hist.length }), select: c => { st.sel = c; gridSheet(); drawOverlay(); } };
 })();
