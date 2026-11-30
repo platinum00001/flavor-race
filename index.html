@@ -25,7 +25,7 @@
     <header id="hud">
       <div class="brand">Flavor<b>Race</b></div>
       <div id="prog" class="prog" title="Progress"><span id="dots" class="dots"></span><span><b id="cmb">1</b><small>/15</small></span><span><b id="pts">0</b><small>pts</small></span><span class="tm">⏱ <b id="tmr">0:00</b></span></div>
-      <select id="mapSel" class="mapsel" aria-label="Map style"><option value="classic">Classic</option><option value="detailed">Detailed</option></select>
+      <select id="mapSel" class="mapsel" aria-label="Map style"><option value="classic">Classic</option><option value="detailed">Detailed</option><option value="water">Water St</option></select>
       <button id="btnMenu" class="icon menu-btn" aria-label="Menu" aria-expanded="false">☰</button>
       <nav id="menu" hidden>
         <button data-m="live">📍 Live map</button><button data-m="list">🍽️ All restaurants</button><button data-m="grid">▦ Flavor grid</button><button data-m="progress">📈 Progress</button>
@@ -41,7 +41,7 @@
   <div id="modal" hidden></div>
   <div id="fx"></div>
 </div>
-<script src="js/mapdata.js"></script>
+<script src="js/mapdata.js"></script><script src="js/mapdata_ws.js"></script>
 <script src="js/dishes.js"></script>
 <script src="js/sfx.js"></script>
 <script src="js/game.js"></script>

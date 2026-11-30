@@ -114,7 +114,7 @@ h4{margin:10px 0 6px;color:var(--navy);font-size:14.5px}
 @media (max-width:360px){.grid{grid-template-columns:20px repeat(5,40px);grid-auto-rows:40px}.prog .tm{display:none}}
 @media (max-width:400px){.brand{display:none}}
 
-#tiles{position:absolute;left:0;top:0;width:2550px;height:1650px;pointer-events:none;display:none}.detailed #tiles{display:block}
+#tiles{position:absolute;left:0;top:0;width:2550px;height:1650px;pointer-events:none;display:none}.detailed #tiles,.water #tiles{display:block}
 #detail{display:none}.detailed #detail{display:inline}
 .dl{font:800 7px var(--font);fill:#0f3a52;paint-order:stroke;stroke:#fff;stroke-width:2.2px}.dl.sign{font-size:6.5px;fill:#7a1d22}
 .mapsel{flex:none;height:36px;border-radius:10px;border:0;background:#173f57;color:#fff;font:700 12.5px var(--font);padding:0 4px;max-width:86px}

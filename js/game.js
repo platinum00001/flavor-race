@@ -2,7 +2,7 @@
    Core: the 5x5 five-taste grid (diagonal = single tastes, off-diagonal = two-taste hybrids).
    Walk the real Woods Hole street graph (OpenStreetMap) on the Woods Hole Flavor Map, check in, log real dishes, fill cells, unlock pins. */
 (() => {
-const M = window.FR_MAP, D = window.FR_DISHES, $ = s => document.querySelector(s);
+const MC = window.FR_MAP, MWS = window.FR_MAP_WS; let M = MC; const D = window.FR_DISHES, $ = s => document.querySelector(s);
 const ORDER = ['sweet', 'sour', 'salty', 'bitter', 'umami'];
 const T = { sweet: ['Sweet', '#F4A62A'], sour: ['Sour', '#A9C92E'], salty: ['Salty', '#4FA8DC'], bitter: ['Bitter', '#D2602F'], umami: ['Umami', '#A86A3D'] };
 const SHAPE = {
@@ -43,7 +43,7 @@ if (best) $('#bestLine').textContent = `Best run to Cape Island Café: ${fmt(bes
 $('#btnStart').onclick = () => { SFX.init(); SFX.play('quest'); begin(); };
 
 /* ---------- graph ---------- */
-const N = M.nodes, adj = N.map(() => []);
+let N = MC.nodes; const NC = MC.nodes, adj = NC.map(() => []);
 M.edges.forEach(([a, b]) => { const d = Math.hypot(N[a][0] - N[b][0], N[a][1] - N[b][1]); adj[a].push([b, d]); adj[b].push([a, d]); });
 function nearest(x, y) { let bi = 0, bd = 1e9; for (let i = 0; i < N.length; i++) { const d = (N[i][0] - x) ** 2 + (N[i][1] - y) ** 2; if (d < bd) { bd = d; bi = i; } } return bi; }
 function path(a, b) {
@@ -52,31 +52,35 @@ function path(a, b) {
     if (u === b) break; if (d > dist[u]) continue; for (const [v, w] of adj[u]) if (d + w < dist[v]) { dist[v] = d + w; prev[v] = u; heap.push([d + w, v]); } }
   const p = []; for (let u = b; u !== -1; u = prev[u]) p.unshift(u); return p[0] === a ? p : [a];
 }
-const BIZ = M.biz; FOOD.forEach(k => { if (BIZ[k] && BIZ[k].pin) BIZ[k].node = nearest(...BIZ[k].pin); });
+const BIZ = MC.biz; FOOD.forEach(k => { if (BIZ[k] && BIZ[k].pin) BIZ[k].node = nearest(...BIZ[k].pin); });
+BIZ.L5.node = nearest(...(MC.falmouth || [2124.7, 507.9]));  /* graph state always lives on Classic node ids */
+const zk = () => M.zk || 1;  /* zoom scale of the current map relative to Classic (Water Street art is 4x bigger) */
 
 /* ---------- board / camera ---------- */
 const vp = $('#viewport'), board = $('#board'), ov = $('#ov');
 let cam = { s: 1, x: 0, y: 0 }, player = { x: 0, y: 0 };
 ov.setAttribute('viewBox', `0 0 ${M.W} ${M.H}`);
+const psNow = () => { const k = 1 / zk(); return k * Math.min(1, 1.9 / (cam.s * k)); };
 const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 let camQ = false;
-function applyCam() { if (camQ) return; camQ = true; requestAnimationFrame(() => { camQ = false; board.style.transform = `translate3d(${cam.x}px,${cam.y}px,0) scale(${cam.s})`; ov.style.setProperty('--ps', Math.min(1, 1.9 / cam.s).toFixed(3)); updateTiles(); }); }
+function applyCam() { if (camQ) return; camQ = true; requestAnimationFrame(() => { camQ = false; board.style.transform = `translate3d(${cam.x}px,${cam.y}px,0) scale(${cam.s})`; ov.style.setProperty('--ps', psNow().toFixed(3)); updateTiles(); }); }
 /* hi-res tiles (full 300 dpi art, 1024 px tiles) load only when zoomed in and in view */
 const tileEls = {};
-let mapMode = localStorage.getItem('flavorRace.map') === 'detailed' ? 'detailed' : 'classic';
-function updateTiles() { if (mapMode !== 'detailed' || !M.tiles || cam.s * (window.devicePixelRatio || 1) < .9) return;
+const MODES = ['classic', 'detailed', 'water'], MODE_NAME = { classic: 'Classic', detailed: 'Detailed', water: 'Water Street' };
+let mapMode = MODES.includes(localStorage.getItem('flavorRace.map')) && (localStorage.getItem('flavorRace.map') !== 'water' || MWS) ? localStorage.getItem('flavorRace.map') : 'classic';
+function updateTiles() { if (mapMode === 'classic' || !M.tiles || cam.s * (window.devicePixelRatio || 1) < .9) return;
   const w = vp.clientWidth, h = vp.clientHeight, x0 = -cam.x / cam.s, y0 = -cam.y / cam.s, x1 = x0 + w / cam.s, y1 = y0 + h / cam.s;
   for (const [r, c, x, y, tw, th] of M.tiles) { const id = r + '_' + c; if (tileEls[id] || x > x1 || y > y1 || x + tw < x0 || y + th < y0) continue;
-    const im = new Image(); im.className = 'tile'; im.alt = ''; im.decoding = 'async'; im.onload = () => im.classList.add('on'); im.src = `assets/art/tiles/hi_${id}.jpg`;
+    const im = new Image(); im.className = 'tile'; im.alt = ''; im.decoding = 'async'; im.onload = () => im.classList.add('on'); im.src = (M.tilePath || 'assets/art/tiles/hi_') + id + '.jpg';
     im.style.cssText = `left:${x}px;top:${y}px;width:${tw}px;height:${th}px`; $('#tiles').appendChild(im); tileEls[id] = im; } }
-function clampCam() { const w = vp.clientWidth, h = vp.clientHeight; cam.s = Math.max(Math.min(w / M.W, h / M.H), Math.min(cam.s, mapMode === 'detailed' ? 6 : 4));
+function clampCam() { const w = vp.clientWidth, h = vp.clientHeight; cam.s = Math.max(Math.min(w / M.W, h / M.H), Math.min(cam.s, M.maxZoom || (mapMode === 'detailed' ? 6 : 4)));
   cam.x = Math.min(0, Math.max(w - M.W * cam.s, cam.x)); cam.y = Math.min(0, Math.max(h - M.H * cam.s, cam.y));
   if (M.W * cam.s < w) cam.x = (w - M.W * cam.s) / 2; if (M.H * cam.s < h) cam.y = (h - M.H * cam.s) / 2; }
 function centerOn(x, y, s) { if (s) cam.s = s; cam.x = vp.clientWidth / 2 - x * cam.s; cam.y = vp.clientHeight / 2 - y * cam.s; clampCam(); applyCam(); }
 function zoomAt(f, cx, cy) { const bx = (cx - cam.x) / cam.s, by = (cy - cam.y) / cam.s; cam.s *= f; clampCam(); cam.x = cx - bx * cam.s; cam.y = cy - by * cam.s; clampCam(); applyCam(); }
 $('#zin').onclick = () => zoomAt(1.4, vp.clientWidth / 2, vp.clientHeight / 2);
 $('#zout').onclick = () => zoomAt(1 / 1.4, vp.clientWidth / 2, vp.clientHeight / 2);
-$('#zme').onclick = () => centerOn(player.x, player.y, Math.max(cam.s, 1.6));
+$('#zme').onclick = () => centerOn(player.x, player.y, Math.max(cam.s, 1.6 * zk()));
 vp.addEventListener('wheel', e => { e.preventDefault(); const r = vp.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 const ptrs = new Map(); let drag = null, pinch = null, glide = null;
 function glideStep() { if (!glide) return; glide.vx *= .92; glide.vy *= .92; cam.x += glide.vx * 16; cam.y += glide.vy * 16; clampCam(); applyCam();
@@ -103,20 +107,20 @@ vp.addEventListener('pointerup', up);
 const EXIT = { name: 'Woods Hole Road → Falmouth', pin: M.falmouth || [2124.7, 507.9] };
 const PIN = {};
 function layoutPins() {
+  if (M.pins) { FOOD.forEach(k => { const q = M.pins[k]; if (q) PIN[k] = { x: q[0], y: q[1], ax: q[0], ay: q[1] }; }); return; }
   FOOD.filter(k => k !== 'L5').forEach(k => { PIN[k] = { x: BIZ[k].pin[0], y: BIZ[k].pin[1], ax: BIZ[k].pin[0], ay: BIZ[k].pin[1] }; });
   const ks = Object.keys(PIN);
   for (let it = 0; it < 220; it++) for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
     const a = PIN[ks[i]], b = PIN[ks[j]], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .1, m = 40;
     if (d < m) { const f = (m - d) / 2 / d; a.x -= dx * f; a.y -= dy * f; b.x += dx * f; b.y += dy * f; } }
   PIN.L5 = { x: EXIT.pin[0], y: EXIT.pin[1], ax: EXIT.pin[0], ay: EXIT.pin[1] };
-  BIZ.L5.node = nearest(...EXIT.pin);
 }
 function drawOverlay() {
   let h = '';
-  for (const [k, b] of Object.entries(BIZ)) { const [x, y, w, hh] = b.slot; h += `<rect class="slot ${D[k] ? 'food' : ''} ${D[k] && st.sel && providers(st.sel).includes(k) && unlocked(k) ? 'quest' : ''}" data-k="${k}" x="${x}" y="${y}" width="${w}" height="${hh}" rx="10"/>`;
+  for (const [k, b] of Object.entries(BIZ)) { if (mapMode === 'water') break; const [x, y, w, hh] = b.slot; h += `<rect class="slot ${D[k] ? 'food' : ''} ${D[k] && st.sel && providers(st.sel).includes(k) && unlocked(k) ? 'quest' : ''}" data-k="${k}" x="${x}" y="${y}" width="${w}" height="${hh}" rx="10"/>`;
     if (D[k] && SITE[k]) h += `<g class="adlink" data-url="${k}" transform="translate(${x + w - 30},${y + 30})"><title>Visit ${D[k].name} website</title><circle r="22"/><text y="8" text-anchor="middle">↗</text></g>`; }
   h += detailLayer() + animLayer() + vignette();
-  h += '<polyline id="trail" fill="none" stroke="#c8323a" stroke-width="4" stroke-dasharray="8 6" stroke-linecap="round" points=""/>';
+  h += '<polyline id="trail" fill="none" stroke="#c8323a" stroke-width="${4 / zk()}" stroke-dasharray="${8 / zk()} ${6 / zk()}" stroke-linecap="round" points=""/>';
   const pv = st.sel ? providers(st.sel) : [];
   for (const k of FOOD) { const p = PIN[k], un = unlocked(k), hot = un && pv.includes(k), vis = st.visited.has(k);
     const fill = !un ? '#9aa3a8' : vis ? '#5fb7a8' : '#c8323a';
@@ -135,18 +139,18 @@ function placeMe() { const g = $('#me'); if (g) g.setAttribute('transform', `tra
 function animLayer() { if (RM) return '';
   let h = '<g id="anim" pointer-events="none">';
   (M.water || []).slice(0, 46).forEach(([x, y], i) => { h += `<g transform="translate(${x},${y})"><path class="wv" style="animation-delay:-${(i * .53 % 5).toFixed(2)}s" d="M-12 0q6-5 12 0t12 0"/></g>`; });
-  const wt = (M.water || []).filter(p => p[1] > 900); if (wt.length > 1) { let a = wt[0], b = wt[1], bd = 0;
+  const wt = (M.water || []).filter(p => p[1] > (M.ferryY || 900)); if (wt.length > 1) { let a = wt[0], b = wt[1], bd = 0;
     for (const p of wt) for (const q of wt) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d > bd && d < 700) { bd = d; a = p; b = q; } }
     h += `<g><path d="M-16 0 L14 0 L20 -6 L-12 -6Z M-8 -6 L-8 -14 L8 -14 L8 -6" fill="#fff" stroke="#0f3a52" stroke-width="2"/><path d="M-20 3 q10 4 20 0 t20 0" fill="none" stroke="#fff" stroke-width="2" opacity=".8"/>
       <animateMotion dur="70s" repeatCount="indefinite" keyPoints="0;1;1;0;0" keyTimes="0;.45;.5;.95;1" calcMode="linear" path="M${a[0]},${a[1]} L${b[0]},${b[1]}"/></g>`; }
-  const road = path(nearest(...BIZ.T2.pin), BIZ.L5.node); if (road.length > 3) {
+  const road = mapMode === 'water' ? [] : path(BIZ.T2.node, BIZ.L5.node); if (road.length > 3) {
     h += `<g><rect x="-7" y="-4" width="14" height="8" rx="3" fill="#c8323a" stroke="#fff" stroke-width="1.5"/><animateMotion dur="34s" repeatCount="indefinite" rotate="auto" keyPoints="0;1;1;0;0" keyTimes="0;.47;.5;.97;1" calcMode="linear" path="M${road.map(i => N[i].join(',')).join(' L')}"/></g>`; }
   const [mx, my, mw, mh] = M.mapRect;
   [[mx + 80, my + 160, mx + mw * .55, my + 60, 46], [mx + mw * .5, my + mh * .8, mx + 60, my + mh * .45, 58], [mx + 200, my + mh * .3, mx + mw * .45, my + mh * .7, 52]].forEach(([x1, y1, x2, y2, d], i) => {
     h += `<g><path class="gull" style="animation-delay:-${i * .3}s" d="M-9 0q4.5-7 9 0q4.5-7 9 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
       <animateMotion dur="${d}s" repeatCount="indefinite" path="M${x1},${y1} Q${(x1 + x2) / 2},${Math.min(y1, y2) - 120} ${x2},${y2} T${x1},${y1}"/></g>`; });
   return h + '</g>'; }
-function vignette() { const holes = FOOD.map(k => PIN[k] ? `<circle cx="${PIN[k].x}" cy="${PIN[k].y}" r="150" fill="url(#vg)"/>` : '').join('');
+function vignette() { const holes = FOOD.map(k => PIN[k] ? `<circle cx="${PIN[k].x}" cy="${PIN[k].y}" r="${150 / zk()}" fill="url(#vg)"/>` : '').join('');
   return `<defs><radialGradient id="vg"><stop offset="40%" stop-color="#000"/><stop offset="100%" stop-color="#000" stop-opacity="0"/></radialGradient>
     <mask id="vmask"><rect width="${M.W}" height="${M.H}" fill="#fff"/>${holes}</mask></defs><rect id="vig" width="${M.W}" height="${M.H}" fill="#0f3a52" mask="url(#vmask)" pointer-events="none"/>`; }
 
@@ -164,9 +168,27 @@ function detailLayer() { if (detailSvg !== null) return detailSvg; const Dt = M.
   FOOD.forEach(k => { const b = BIZ[k]; if (!b.pin) return; const [x, y] = b.pin;
     h += `<path d="M${x - 9},${y - 4} h18 l-3,5 h-12z" fill="url(#awn)" stroke="#1e2a33" stroke-width=".8"/><text x="${x}" y="${y + 9}" text-anchor="middle" class="dl sign">${D[k].name.replace(/ (Bar & Restaurant|World Famous Raw Bar|Bakery & Café|& General Store|Leeside Pub)$/, '')}</text>`; });
   return (detailSvg = h + '</g>'); }
-function setMapMode(m, quiet) { mapMode = m === 'detailed' ? 'detailed' : 'classic'; localStorage.setItem('flavorRace.map', mapMode);
-  vp.classList.toggle('detailed', mapMode === 'detailed'); $('#mapSel').value = mapMode; $('#mMap').textContent = `🗺️ Map: ${mapMode === 'detailed' ? 'Detailed' : 'Classic'}`;
-  clampCam(); applyCam(); if (!quiet) toast(mapMode === 'detailed' ? 'Detailed map: hi-res art + buildings, docks and signs' : 'Classic map'); }
+let curMap = 'classic';  /* which coordinate space M / N / player currently use */
+const toC = (x, y) => M.xf ? [x / M.xf[2] + M.xf[0], y / M.xf[2] + M.xf[1]] : [x, y];
+const fromC = (m, x, y) => m.xf ? [(x - m.xf[0]) * m.xf[2], (y - m.xf[1]) * m.xf[2]] : [x, y];
+function setMapMode(m, quiet) { if (!MODES.includes(m) || (m === 'water' && !MWS)) m = 'classic';
+  const w = vp.clientWidth, h = vp.clientHeight, vc = toC((w / 2 - cam.x) / cam.s, (h / 2 - cam.y) / cam.s), sC = cam.s / zk();
+  mapMode = m; localStorage.setItem('flavorRace.map', mapMode);
+  const nm = m === 'water' ? 'water' : 'classic';
+  if (nm !== curMap) { M = nm === 'water' ? MWS : MC; N = M.nodes; curMap = nm;
+    const img = $('#mapimg'); img.src = M.art && nm === 'water' ? M.art : 'assets/art/woods-hole-flavor-map.jpg';
+    [img, $('#tiles'), ov].forEach(el => { el.style.width = M.W + 'px'; el.style.height = M.H + 'px'; });
+    ov.setAttribute('viewBox', `0 0 ${M.W} ${M.H}`);
+    $('#tiles').innerHTML = ''; for (const k in tileEls) delete tileEls[k];
+    [player.x, player.y] = N[st.node];
+    layoutPins(); if (nm === 'water' && !walk && offMap(st.node) && PIN.L5) { player.x = PIN.L5.x; player.y = PIN.L5.y; }
+    let rewalk = null; if (walk) { rewalk = [walk.p[walk.p.length - 1], walk.onArrive]; walk = null; [player.x, player.y] = N[st.node]; if (nm === 'water' && offMap(st.node) && PIN.L5) { player.x = PIN.L5.x; player.y = PIN.L5.y; } }
+    if ($('#game').classList.contains('on')) { drawOverlay(); const c = fromC(M, ...vc); cam.s = sC * zk(); centerOn(c[0], c[1]); }
+    if (rewalk) goTo(...rewalk); }
+  vp.classList.toggle('detailed', mapMode === 'detailed'); vp.classList.toggle('water', mapMode === 'water');
+  $('#mapSel').value = mapMode; $('#mMap').textContent = `🗺️ Map: ${MODE_NAME[mapMode]}`;
+  clampCam(); applyCam();
+  if (!quiet) toast(mapMode === 'detailed' ? 'Detailed map: hi-res art + buildings, docks and signs' : mapMode === 'water' ? 'Water Street map: illustrated village core. Falmouth is via the edge pin' : 'Classic map'); }
 $('#mapSel').onchange = e => { SFX.play('tap'); setMapMode(e.target.value); };
 
 /* ---------- Live Map: restaurant clusters ---------- */
@@ -176,8 +198,8 @@ const CLUSTERS = [
   { id: 'ferry', name: 'Luscombe & Ferry', ks: ['B2', 'B4', 'L4', 'B5'] },
   { id: 'fal', name: 'Falmouth', ks: ['L5'] }];
 function zoomCluster(id) { const c = CLUSTERS.find(x => x.id === id); if (!c) return; const ps = c.ks.map(k => PIN[k]).filter(Boolean);
-  const xs = ps.map(p => p.x), ys = ps.map(p => p.y), pad = 110, bw = Math.max(...xs) - Math.min(...xs) + pad * 2, bh = Math.max(...ys) - Math.min(...ys) + pad * 2;
-  const s = Math.min(vp.clientWidth / bw, vp.clientHeight / bh, 3); centerOn((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, s);
+  const xs = ps.map(p => p.x), ys = ps.map(p => p.y), pad = 110 / zk(), bw = Math.max(...xs) - Math.min(...xs) + pad * 2, bh = Math.max(...ys) - Math.min(...ys) + pad * 2;
+  const s = Math.min(vp.clientWidth / bw, vp.clientHeight / bh, 3 * zk()); centerOn((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, s);
   st.cluster = id; document.querySelectorAll('[data-cl]').forEach(b => b.classList.toggle('on', b.dataset.cl === id)); }
 function renderLive() { st.view = 'live';
   $('#shBody').innerHTML = `<p class="muted">Live Map shows just the restaurant areas. Tap a chip to jump between clusters, then a row or pin to go there. Double-tap a pin to open its card.</p>
@@ -190,14 +212,20 @@ $('#clusters').onclick = e => { const b = e.target.closest('[data-cl]'); if (b) 
 
 /* ---------- movement ---------- */
 let walk = null;
-function goTo(node, onArrive) { const p = path(st.node, node); walk = { p, i: 0, onArrive, last: performance.now() };
+const offMap = i => { const [x, y] = N[i]; return x < 0 || y < 0 || x > M.W || y > M.H; };
+function goTo(node, onArrive) { let p = path(st.node, node), cb = onArrive;
+  if (mapMode === 'water') {  /* Water Street art covers only the village: walk to the map edge, then hop (Falmouth is off this map) */
+    const k0 = p.findIndex(i => !offMap(i)); if (k0 > 0) p = p.slice(k0);
+    const j = p.findIndex(i => offMap(i));
+    if (j > 0) { p = p.slice(0, j); cb = () => { st.node = node; if (node === BIZ.L5.node && PIN.L5) { player.x = PIN.L5.x; player.y = PIN.L5.y; } else [player.x, player.y] = N[node]; placeMe(); onArrive && onArrive(); }; } }
+  walk = { p, i: 0, onArrive: cb, last: performance.now() };
   $('#trail').setAttribute('points', p.map(i => N[i].join(',')).join(' ')); if (st.view === 'rest') render(); requestAnimationFrame(stepWalk); }
-function stepWalk(now) { if (!walk) return; const dt = Math.min(.05, (now - walk.last) / 1000); walk.last = now; let move = 190 * dt;
+function stepWalk(now) { if (!walk) return; const dt = Math.min(.05, (now - walk.last) / 1000); walk.last = now; let move = 190 * (M.walkK || 1) * dt;
   while (move > 0 && walk.i < walk.p.length - 1) { const [tx, ty] = N[walk.p[walk.i + 1]], dx = tx - player.x, dy = ty - player.y, d = Math.hypot(dx, dy);
     if (d <= move) { player.x = tx; player.y = ty; walk.i++; move -= d; st.node = walk.p[walk.i]; } else { player.x += dx / d * move; player.y += dy / d * move; move = 0; } }
   if (Math.random() < .12) SFX.play('step'); placeMe();
   const sx = player.x * cam.s + cam.x, sy = player.y * cam.s + cam.y, w = vp.clientWidth, h = vp.clientHeight;
-  if (sx < w * .25 || sx > w * .75 || sy < h * .25 || sy > h * .75) { cam.x += (w / 2 - sx) * .08; cam.y += (h / 2 - sy) * .08; clampCam(); applyCam(); }
+  if ((sx < w * .25 || sx > w * .75 || sy < h * .25 || sy > h * .75) && !(lastTap.t && now - lastTap.t < 450)) { cam.x += (w / 2 - sx) * .08; cam.y += (h / 2 - sy) * .08; clampCam(); applyCam(); }
   if (walk.i >= walk.p.length - 1) { const cb = walk.onArrive; walk = null; $('#trail').setAttribute('points', ''); cb && cb(); return; }
   requestAnimationFrame(stepWalk); }
 let lastTap = {};
@@ -207,7 +235,7 @@ function tapPin(k) { const now = performance.now();
 function tapBoard(x, y, target) {
   const al = target && target.closest && target.closest('.adlink'); if (al) { SFX.play('tap'); return openSite(al.dataset.url); }
   const el = target && target.closest && target.closest('[data-k]'); if (el) return tapPin(el.dataset.k);
-  for (const k of FOOD) { const p = PIN[k]; if (Math.hypot(p.x - x, p.y - y) < 26) return tapPin(k); }
+  for (const k of FOOD) { const p = PIN[k]; if (Math.hypot(p.x - x, p.y - y) < 26 * psNow()) return tapPin(k); }
   const [mx, my, mw, mh] = M.mapRect; if (x < mx || y < my || x > mx + mw || y > my + mh) return;
   SFX.play('tap'); goTo(nearest(x, y));
 }
@@ -331,15 +359,15 @@ let sz = 0; $('#shSize').onclick = () => { $('#game').classList.remove(SIZES[sz]
   $('#shSize').textContent = sz === 2 ? '▴' : sz === 1 ? '▾' : '▴'; setTimeout(() => { clampCam(); applyCam(); }, 260); };
 
 /* ---------- menu ---------- */
-function focusPin(k) { const p = PIN[k]; if (p) centerOn(p.x, p.y, Math.max(cam.s, 1.7)); }
+function focusPin(k) { const p = PIN[k]; if (p) centerOn(p.x, p.y, Math.max(cam.s, 1.7 * zk())); }
 function closeMenu() { $('#menu').hidden = true; $('#btnMenu').setAttribute('aria-expanded', 'false'); }
 $('#btnMenu').onclick = e => { e.stopPropagation(); SFX.play('tap'); const m = $('#menu'); m.hidden = !m.hidden; $('#btnMenu').setAttribute('aria-expanded', String(!m.hidden)); $('#mSnd').textContent = `Sound: ${SFX.on ? 'on' : 'off'}`; };
 document.addEventListener('pointerdown', e => { if (!$('#menu').hidden && !e.target.closest('#menu') && !e.target.closest('#btnMenu')) closeMenu(); });
 $('#menu').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; const m = b.dataset.m; SFX.play('tap');
   if (m === 'sound') { SFX.toggle(); b.textContent = `Sound: ${SFX.on ? 'on' : 'off'}`; return; }
   closeMenu();
-  if (m === 'mapmode') { setMapMode(mapMode === 'detailed' ? 'classic' : 'detailed'); return; }
-  if (m === 'overview') { centerOn(M.W / 2, M.H / 2, .01); toast('Whole Woods Hole Flavor Map'); }
+  if (m === 'mapmode') { setMapMode(MODES[(MODES.indexOf(mapMode) + 1) % MODES.length]); return; }
+  if (m === 'overview') { centerOn(M.W / 2, M.H / 2, .01); toast(mapMode === 'water' ? 'Whole Water Street map' : 'Whole Woods Hole Flavor Map'); }
   else if (m === 'finish') { if (st.open_all && !st.done) askFinish(); else toast(st.done ? 'This run is already finished.' : 'Log a dish at Syren Harbour first.'); }
   else if (m === 'restart') modal(`<h2>Restart the run?</h2><p class="q-p">Your grid, points and timer reset. Your best time stays saved.</p><button class="big-btn" id="mOk">Restart</button><button class="ghost" id="mNo">Keep playing</button>`, () => location.reload());
   else go({ v: m }); 
@@ -368,7 +396,7 @@ function renderHowto() { st.view = 'howto';
     <li>Tap a pin, a border ad, or a list row to <b>walk there</b> along the real Woods Hole streets. Drag to pan, pinch or use +/− to zoom.</li>
     <li>At the restaurant, <b>scan the QR</b> to check in (+5), then <b>log a dish</b>. It fills the cell and earns points.</li>
     <li><b>Syren Harbour is the only gate.</b> Check in there and log one dish, and every pin opens: all of Woods Hole plus Woods Hole Road to <b>Cape Island Café</b> in Falmouth.</li><li>After that, walk anywhere and log any dish to fill any cell. The run ends when the grid is full, or tap <b>Finish run</b> (grid panel or ☰ menu) to stop the clock.</li>
-    <li>Use ◀ ▶ (or swipe) to move through panel history, and ☰ for the restaurant list, progress and map overview.</li></ol>`; }
+    <li>Use ◀ ▶ (or swipe) to move through panel history, and ☰ for the restaurant list, progress and map overview.</li><li>Switch maps in the top bar or ☰ → Map: <b>Classic</b>, <b>Detailed</b>, or <b>Water Street</b> (illustrated village close-up; Falmouth is the green edge pin).</li></ol>`; }
 setInterval(() => { if (st.t0 && !st.done) $('#tmr').textContent = fmt(Date.now() - st.t0); }, 1000);
 
 
@@ -377,12 +405,12 @@ function begin() {
   $('#title').classList.remove('on'); $('#game').classList.add('on'); st.t0 = Date.now(); st.filled.add(st.start);
   layoutPins();
   const sy = BIZ.T1.pin; st.node = nearest(sy[0] + 34, sy[1] + 30); if (st.node === BIZ.T1.node) st.node = nearest(sy[0] + 60, sy[1] + 40);
-  [player.x, player.y] = N[st.node]; setMapMode(mapMode, true); hud(); gridSheet(); drawOverlay();
-  requestAnimationFrame(() => centerOn(player.x, player.y, Math.max(1.3, vp.clientWidth / 460)));
+  [player.x, player.y] = NC[st.node]; setMapMode(mapMode, true); hud(); gridSheet(); drawOverlay();
+  requestAnimationFrame(() => centerOn(player.x, player.y, Math.max(1.3, vp.clientWidth / 460) * zk()));
   toast(`${T[st.start][0]} is on your grid. Tap a glowing + cell for your next flavor.`);
 }
 window.addEventListener('resize', () => { if (st.start) { clampCam(); applyCam(); } });
 window.addEventListener('error', e => errs.push(String(e.message)));
 window.FR = { state: () => ({ view: hist[idx] && hist[idx].v, start: st.start, node: st.node, filled: [...st.filled], sel: st.sel, pts: st.pts, open: st.open, done: st.done, checked: [...st.checked], visited: [...st.visited], walking: !!walk, unlocked: FOOD.filter(unlocked), avail: cells().filter(avail) }),
-  biz: BIZ, dishes: D, providers, pickBiz, errs, setMapMode, mapMode: () => mapMode, pins: () => JSON.stringify(PIN), zoomCluster, cam: () => ({ ...cam }), centerOn, tiles: () => Object.keys(tileEls).length, view: () => hist[idx] && hist[idx].v, hist: () => ({ idx, n: hist.length }), select: c => { st.sel = c; gridSheet(); drawOverlay(); } };
+  biz: BIZ, dishes: D, providers, pickBiz, errs, setMapMode, mapMode: () => mapMode, player: () => ({ ...player }), PIN: () => PIN, pins: () => JSON.stringify(PIN), zoomCluster, cam: () => ({ ...cam }), centerOn, tiles: () => Object.keys(tileEls).length, view: () => hist[idx] && hist[idx].v, hist: () => ({ idx, n: hist.length }), select: c => { st.sel = c; gridSheet(); drawOverlay(); } };
 })();
