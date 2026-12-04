@@ -32,7 +32,15 @@ function avail(c) { if (st.filled.has(c)) return false; const p = c.split('-');
   if (p.length === 1) return [...st.filled].some(f => f.split('-').length === 2 && f.split('-').includes(p[0]));
   return st.filled.has(p[0]) || st.filled.has(p[1]); }
 const fits = (dc, c) => { const ts = tastes(dc); return c.split('-').every(t => ts.includes(t)); };
-const providers = c => FOOD.filter(k => D[k].dishes.some(d => fits(d[1], c)));
+/* Array dishes stay [name, tasteCombo, suggested]. Objects use the same fields plus available.
+   Omitted available means on the menu. available: false is listed, greyed out, and not orderable. */
+function dishOf(d) {
+  if (Array.isArray(d)) return { name: d[0], combo: d[1] || '', suggested: d[2], available: d.available !== false && d[3] !== false };
+  const raw = d.combo != null ? d.combo : d.tastes;
+  const combo = Array.isArray(raw) ? raw.join('-') : (raw || '');
+  return { name: d.name, combo, suggested: d.suggested, available: d.available !== false };
+}
+const providers = c => FOOD.filter(k => D[k].dishes.some(d => { const x = dishOf(d); return x.available && fits(x.combo, c); }));
 
 /* ---------- title ---------- */
 $('#flavorPick').innerHTML = ORDER.map(t => `<button class="fl" data-t="${t}" style="--c:${T[t][1]}">${icon(t, 30)}${T[t][0]}</button>`).join('');
@@ -258,8 +266,8 @@ function renderGrid() { st.open = null; st.view = 'grid';
   const avs = cells().filter(avail);
   let guide = '';
   if (st.sel && avail(st.sel)) { const pv = providers(st.sel);
-    guide = `<h4>${label(st.sel)}: where to find it</h4><div class="prov">${pv.map(k => { const un = unlocked(k), n = D[k].dishes.filter(d => fits(d[1], st.sel));
-      return `<button class="pv ${un ? '' : 'lk'}" data-k="${k}"><b>${un ? '' : '🔒 '}${D[k].name}</b><small>${un ? n.slice(0, 2).map(d => d[0]).join(' · ') + (n.length > 2 ? ` +${n.length - 2} more` : '') : LOCKTXT}</small></button>`; }).join('') || '<p class="muted">No mapped dish yet. Try another cell.</p>'}</div>`; }
+    guide = `<h4>${label(st.sel)}: where to find it</h4><div class="prov">${pv.map(k => { const un = unlocked(k), n = D[k].dishes.map(dishOf).filter(d => d.available && fits(d.combo, st.sel));
+      return `<button class="pv ${un ? '' : 'lk'}" data-k="${k}"><b>${un ? '' : '🔒 '}${D[k].name}</b><small>${un ? n.slice(0, 2).map(d => d.name).join(' · ') + (n.length > 2 ? ` +${n.length - 2} more` : '') : LOCKTXT}</small></button>`; }).join('') || '<p class="muted">No mapped dish yet. Try another cell.</p>'}</div>`; }
   else guide = `<p class="muted">Tap a glowing <b>+</b> cell to pick your next flavor. The map lights up the restaurants that serve it.</p>`;
 
   $('#shBody').innerHTML = `<div class="gwrap">${g}<div class="ginfo"><div class="q-h"><span class="tag">Leg 1</span><h3>Woods Hole → Falmouth</h3></div>
@@ -272,28 +280,42 @@ function renderGrid() { st.open = null; st.view = 'grid';
 }
 function renderRest(k) { st.open = k; st.view = 'rest'; const r = D[k], b = BIZ[k];
   const ck = st.checked.has(k), avs = cells().filter(avail), here = st.node === b.node && !walk, un = unlocked(k);
-  const rows = r.dishes.map(([n, c, sug], i) => { const ts = tastes(c), gives = avs.filter(x => fits(c, x)), hit = st.sel && gives.includes(st.sel);
-    const lg = st.logs.some(l => l.slot === k && l.dish === n);
-    return `<button class="dish ${hit ? 'fits' : ''} ${lg ? 'logged' : ''}" data-i="${i}" data-combo="${c}"><span class="pips">${ts.map(t => icon(t, 16)).join('')}</span><span class="dn">${n}<small>${cname(c)}${sug ? ' · suggested, confirm on menu' : ''}${lg ? ' · logged' : ''}</small></span>${gives.length ? `<span class="gv">fills ${gives.length}</span>` : ''}</button>`; }).join('');
+  let rows = '', sawAvail = false, noted = false;
+  r.dishes.forEach((raw, i) => {
+    const d = dishOf(raw), off = !d.available, ts = tastes(d.combo);
+    if (!off) sawAvail = true;
+    else if (sawAvail && !noted) { noted = true; rows += `<p class="muted unavail-note">Unavailable</p>`; }
+    const gives = off ? [] : avs.filter(x => fits(d.combo, x)), hit = !off && st.sel && gives.includes(st.sel);
+    const lg = st.logs.some(l => l.slot === k && l.dish === d.name);
+    const cls = ['dish', hit && 'fits', lg && 'logged', off && 'unavail'].filter(Boolean).join(' ');
+    rows += `<button type="button" class="${cls}" data-i="${i}" data-combo="${d.combo}" ${off ? 'disabled aria-disabled="true"' : ''}><span class="pips">${ts.map(t => icon(t, 16)).join('')}</span><span class="dn">${d.name}<small>${cname(d.combo)}${d.suggested ? ' · suggested, confirm on menu' : ''}${lg ? ' · logged' : ''}${off ? ' · unavailable' : ''}</small></span>${gives.length ? `<span class="gv">fills ${gives.length}</span>` : ''}</button>`;
+  });
   const status = !un ? `<div class="banner lk">🔒 Locked. ${LOCKTXT}: log one dish there and every pin opens.</div>`
     : !here ? `<div class="banner">${walk ? 'Walking there…' : 'You are not here yet.'} ${walk ? '' : '<button class="mini" id="walkBtn">Walk here</button>'}</div>` : '';
   $('#shBody').innerHTML = `<div class="r-head"><button class="back" id="rClose" aria-label="Back">←</button><h3>${r.name}<small>${r.addr}${b.tag ? ' · ' + b.tag : ''}</small></h3></div>
     ${SITE[k] ? `<a class="web" id="webBtn" href="${SITE[k]}" target="_blank" rel="noopener">Visit website ↗</a>` : ''}
     ${status}${st.sel ? `<p class="muted">Looking for <b>${label(st.sel)}</b>. Highlighted dishes fill it.</p>` : ''}
     ${here ? `<button class="qr ${ck ? 'done' : ''}" id="qrBtn">${qrSvg()}<span>${ck ? '<b>Checked in</b> · blue anchor verified' : '<b>Scan the table QR to check in</b> (+5). Check in before you log.'}</span></button>` : ''}
-    <div class="dishes">${rows}</div><p class="muted">Dish tastes from ${r.src === 'CSV' ? 'the FlavorQuest restaurant sheet' : 'the Syren Harbour menu in FlavorQuest'}.</p>`;
+    <div class="dishes">${rows}</div><p class="muted">Dish tastes from ${r.src === 'CSV' ? 'the FlavorQuest restaurant sheet' : 'the current Syren Harbour menu. Greyed dishes are off the menu and cannot be logged'}.</p>`;
   $('#rClose').onclick = () => { SFX.play('tap'); if (idx > 0) navStep(-1); else gridSheet(); };
   const q = $('#qrBtn'); if (q) q.onclick = () => { if (!st.checked.has(k)) scanQR(k); };
   const wb = $('#walkBtn'); if (wb) wb.onclick = () => pickBiz(k);
-  $('#shBody').querySelectorAll('.dish').forEach(el => el.onclick = () => { if (!here) { SFX.play('no'); return toast(un ? 'Walk here first, then check in and log.' : 'This stop is still locked.'); } logDish(k, +el.dataset.i); }); }
+  $('#shBody').querySelectorAll('.dish').forEach(el => el.onclick = () => {
+    const d = dishOf(r.dishes[+el.dataset.i]);
+    if (!d.available) { SFX.play('no'); return toast('That dish is unavailable.'); }
+    if (!here) { SFX.play('no'); return toast(un ? 'Walk here first, then check in and log.' : 'This stop is still locked.'); }
+    logDish(k, +el.dataset.i);
+  }); }
 function scanQR(k) { SFX.play('scan'); go({ v: 'checkin', k });
   setTimeout(() => { st.checked.add(k); addPts(5); SFX.play('scan'); toast('Checked in · +5'); const c = hist[idx]; if (c && c.v === 'checkin' && c.k === k) { if (same(hist[idx - 1], { v: 'rest', k })) { hist.splice(idx, 1); idx--; } else hist[idx] = { v: 'rest', k }; render(); } }, 900); }
 function renderCheckin(k) { st.view = 'checkin'; $('#shBody').innerHTML = `<div class="r-head"><button class="back" id="rClose" aria-label="Back">←</button><h3>QR check-in<small>${D[k].name}</small></h3></div>
   <div class="scan">${qrSvg()}${st.checked.has(k) ? '' : '<i></i>'}</div><p class="muted" style="text-align:center">${st.checked.has(k) ? 'Checked in · blue anchor verified.' : 'Scanning the counter code…'}</p>`;
   $('#rClose').onclick = () => navStep(-1); }
 function logDish(k, i) {
+  const d = dishOf(D[k].dishes[i]);
+  if (!d.available) { SFX.play('no'); toast('That dish is unavailable.'); return; }
   if (!st.checked.has(k)) { SFX.play('no'); toast('Check in with the QR first'); return; }
-  const [n, c] = D[k].dishes[i], ts = tastes(c); st.logs.push({ slot: k, dish: n, combo: c });
+  const n = d.name, c = d.combo; st.logs.push({ slot: k, dish: n, combo: c });
   let gained = 1; if (!st.visited.has(k)) { st.visited.add(k); gained += 2; }
   const avs = cells().filter(avail).filter(x => fits(c, x));
   let cell = st.sel && avs.includes(st.sel) ? st.sel : (avs.find(x => x.split('-').length === 2 && x === c) || avs.find(x => x.split('-').length === 2) || avs[0]);
@@ -372,7 +394,7 @@ $('#menu').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) retu
   else if (m === 'restart') modal(`<h2>Restart the run?</h2><p class="q-p">Your grid, points and timer reset. Your best time stays saved.</p><button class="big-btn" id="mOk">Restart</button><button class="ghost" id="mNo">Keep playing</button>`, () => location.reload());
   else go({ v: m }); 
   const no = $('#mNo'); if (no) no.onclick = () => { $('#modal').hidden = true; }; };
-function tasteSet(k) { const s = new Set(); D[k].dishes.forEach(d => tastes(d[1]).forEach(t => s.add(t))); return ORDER.filter(t => s.has(t)); }
+function tasteSet(k) { const s = new Set(); D[k].dishes.forEach(d => { const x = dishOf(d); if (x.available) tastes(x.combo).forEach(t => s.add(t)); }); return ORDER.filter(t => s.has(t)); }
 function listRow(k) { const un = unlocked(k), vis = st.visited.has(k);
     return `<button class="lr ${un ? '' : 'lk'}" data-k="${k}"><span class="ln">${FOOD.indexOf(k) + 1}</span><span class="lt"><b>${D[k].name}</b><small>${un ? D[k].addr : LOCKTXT}</small><span class="pips">${tasteSet(k).map(t => icon(t, 15)).join('')}</span></span>
       <span class="ls ${vis ? 'v' : un ? 'o' : 'l'}">${vis ? '✓ Visited' : un ? 'Open' : '🔒 Syren first'}</span></button>`; }
