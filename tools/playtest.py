@@ -64,11 +64,15 @@ def live_tests(p,sh,tag,ph):
         p.mouse.move(vb['x']+5,vb['y']+200); p.mouse.down(); p.mouse.move(vb['x']+60,vb['y']+205,steps=4); p.mouse.move(vb['x']+140,vb['y']+210,steps=6); p.mouse.up(); time.sleep(0.4)
         print(tag,'edge swipe hist',i0,'->',p.evaluate('FR.hist()'))
 def map_tests(p,sh,tag):
-    before=(p.evaluate('FR.pins()'),p.evaluate('JSON.stringify([FR.state().node,FR.state().filled,FR.state().pts,FR.state().unlocked])'))
+    prog0=p.evaluate('JSON.stringify([FR.state().node,FR.state().filled,FR.state().pts,FR.state().unlocked])')
     p.click('#btnMenu'); time.sleep(0.4); sh('18_map_switcher'); p.click('#btnMenu'); time.sleep(0.3)
+    p.select_option('#mapSel','classic'); time.sleep(0.5)
+    pins_c=p.evaluate('FR.pins()')
     p.select_option('#mapSel','detailed'); time.sleep(0.5)
-    after=(p.evaluate('FR.pins()'),p.evaluate('JSON.stringify([FR.state().node,FR.state().filled,FR.state().pts,FR.state().unlocked])'))
-    print(tag,'map mode',p.evaluate('FR.mapMode()'),'stored',p.evaluate("localStorage.getItem('flavorRace.map')"),'pins+progress unchanged',before==after); assert before==after
+    pins_d=p.evaluate('FR.pins()')
+    prog1=p.evaluate('JSON.stringify([FR.state().node,FR.state().filled,FR.state().pts,FR.state().unlocked])')
+    print(tag,'map mode',p.evaluate('FR.mapMode()'),'stored',p.evaluate("localStorage.getItem('flavorRace.map.v2')||localStorage.getItem('flavorRace.map')"),'classic=detailed pins',pins_c==pins_d,'progress unchanged',prog0==prog1)
+    assert pins_c==pins_d and prog0==prog1
     p.evaluate("FR.zoomCluster('eel')"); time.sleep(0.4)
     for _ in range(3): p.click('#zin'); time.sleep(0.3)
     box=p.locator('.pin[data-k="T1"]').bounding_box()

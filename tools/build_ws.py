@@ -299,19 +299,10 @@ def way_pts(name, hw=None):
                 L = sum(math.hypot(q[0]-p[0], q[1]-p[1]) for p, q in zip(g, g[1:]))
                 if not best or L > best[0]: best = (L, g)
     return best[1] if best else None
-for nm, at, lab in [('Water Street', .35, 'WATER STREET'), ('Luscombe Avenue', .5, 'LUSCOMBE AVE'), ('Railroad Avenue', .5, 'RAILROAD AVE'),
-                    ('School Street', .5, 'SCHOOL ST'), ('Millfield Street', .5, 'MILLFIELD ST'), ('Woods Hole Road', .5, 'WOODS HOLE RD'), ('Albatross Street', .5, 'ALBATROSS ST'),
-                    ('Crane Street', .5, 'CRANE ST'), ('Church Street', .5, 'CHURCH ST'), ('Little Harbor Road', .5, 'LITTLE HARBOR RD')]:
-    g = way_pts(nm)
-    if g: text_on_path(lab, g, 15 if nm != 'Water Street' else 18, at=at)
-# all Water Street pieces get a second label east of the bridge
-ws_all = sorted([g for g in ([p for p in geo(e) if 0 < p[0] < W and 0 < p[1] < H] for e in ways if e['tags'].get('name') == 'Water Street') if len(g) > 1],
-                key=lambda g: -sum(math.hypot(q[0]-p[0], q[1]-p[1]) for p, q in zip(g, g[1:])))
-for g in ws_all[1:2]: text_on_path('WATER STREET', g, 18, at=.3)
 # water names
 font('Cormorant Garamond', True, True, 46); halo_text('Eel Pond', 930, 300, '#1f5f7d', None, ang=-.18, spacing=4)
-font('Cormorant Garamond', True, True, 58); halo_text('Great Harbor', 210, 1205, '#1f5f7d', None, ang=-.08, spacing=5)
-font('Cormorant Garamond', True, True, 22); halo_text('to Vineyard Sound & Martha\u2019s Vineyard', 210, 1240, '#2c6a86', None, ang=-.08, spacing=1)
+font('Cormorant Garamond', True, True, 48); halo_text('Great Harbor', 220, 1088, '#1f5f7d', None, ang=-.12, spacing=4)
+font('Cormorant Garamond', True, True, 18); halo_text('to Vineyard Sound & Martha’s Vineyard', 230, 1128, '#2c6a86', None, ang=-.12, spacing=1)
 # institutions (light context)
 font('Alegreya Sans SC', True, False, 20)
 halo_text('MARINE BIOLOGICAL LABORATORY', 190, 640, '#7a3b30', hw=5, ang=.43, spacing=1.5)
@@ -330,6 +321,36 @@ fer = Image.open(f'{BD}/s_ferry.png'); put(fer, FERRY['cx']-FERRY['w']/2, FERRY[
 for k in sorted(spr, key=lambda k: spr[k]['cy']):
     s = spr[k]; put(s['im'], s['x'], s['y'], s['w'])
 
+# ---------- street labels (drawn after portraits so they aren't covered) ----------
+def label_at(pts, tw):
+    """Pick a path position where the label overlaps the fewest building portraits."""
+    seg=[math.hypot(b_[0]-a[0], b_[1]-a[1]) for a,b_ in zip(pts, pts[1:])]; Ltot=sum(seg) or 1
+    def pos(s):
+        for (a,b_), L in zip(zip(pts, pts[1:]), seg):
+            if s<=L:
+                f=s/max(L,1e-6); return a[0]+(b_[0]-a[0])*f, a[1]+(b_[1]-a[1])*f
+            s-=L
+        return pts[-1]
+    best, score=0.5, 10**9
+    for at in [i/20 for i in range(3,18)]:
+        hits=0
+        for t in (-0.4,-0.2,0,0.2,0.4):
+            s=Ltot*at + tw*t
+            if 0<=s<=Ltot:
+                x,y=pos(s)
+                if in_spr(x,y, 8): hits+=1
+        if hits<score: score,best=hits,at
+        if hits==0: break
+    return best
+for nm, at, lab in [('Water Street', .35, 'WATER STREET'), ('Luscombe Avenue', .5, 'LUSCOMBE AVE'), ('Railroad Avenue', .5, 'RAILROAD AVE'),
+                    ('School Street', .5, 'SCHOOL ST'), ('Millfield Street', .5, 'MILLFIELD ST'), ('Woods Hole Road', .5, 'WOODS HOLE RD'), ('Albatross Street', .5, 'ALBATROSS ST'),
+                    ('Crane Street', .5, 'CRANE ST'), ('Church Street', .5, 'CHURCH ST'), ('Little Harbor Road', .5, 'LITTLE HARBOR RD')]:
+    g = way_pts(nm)
+    if g: text_on_path(lab, g, 15 if nm != 'Water Street' else 18, at=label_at(g, 160))
+# all Water Street pieces get a second label east of the bridge
+ws_all = sorted([g for g in ([p for p in geo(e) if 0 < p[0] < W and 0 < p[1] < H] for e in ways if e['tags'].get('name') == 'Water Street') if len(g) > 1],
+                key=lambda g: -sum(math.hypot(q[0]-p[0], q[1]-p[1]) for p, q in zip(g, g[1:])))
+for g in ws_all[1:2]: text_on_path('WATER STREET', g, 18, at=label_at(g, 180))
 # plates under each restaurant
 def plate(txt, x, y, size=17, fill='#fbf5e6', edge='#1d3b4f', col='#1d3b4f', bold=True):
     font('Alegreya Sans SC', bold, False, size); e = c.text_extents(txt); w = e[4]+22; h = size+12
@@ -379,7 +400,7 @@ font('Cormorant Garamond', True, False, 32); c.move_to(tx+18, ty+38); c.set_sour
 font('Alegreya Sans SC', True, False, 15); c.move_to(tx+212, ty+26); c.set_source_rgba(*rgb('#1d3b4f')); c.show_text('WOODS HOLE VILLAGE · FALMOUTH, MA')
 font('Alegreya Sans SC', False, False, 13); c.move_to(tx+212, ty+44); c.show_text('Falmouth Flavor Raceway · Leg 1')
 # compass
-qx, qy = 1218, 1330
+qx, qy = 102, 1248
 for i in range(8):
     a = i*math.pi/4 - math.pi/2; L = 52 if i % 2 == 0 else 30
     c.move_to(qx, qy); c.line_to(qx+math.cos(a-.22)*L*.32, qy+math.sin(a-.22)*L*.32); c.line_to(qx+math.cos(a)*L, qy+math.sin(a)*L); c.close_path()

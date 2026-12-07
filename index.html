@@ -13,11 +13,11 @@
       <div class="t-kicker">Falmouth Flavor Raceway</div>
       <h1>Flavor <span>Race</span></h1>
       <div class="t-lane">Falmouth Flavor Raceway · Leg 1: Woods Hole · Water Street</div>
-      <p class="t-sub">Walk the real Woods Hole Flavor Map, log real dishes, and build all five tastes into hybrid combos.</p>
+      <p class="t-sub">Walk the illustrated Water Street map of Woods Hole, log real dishes, and build all five tastes into hybrid combos.</p>
       <h2>Choose your starting flavor</h2>
       <div id="flavorPick" class="pick"></div>
       <button id="btnStart" class="big-btn" disabled>Start at Syren Harbour</button>
-      <p class="t-how">Tap the map or drag to explore · tap a pin or a border ad to walk there · check in, then log a dish.</p>
+      <p class="t-how">Tap the map or drag to explore · tap a pin or a restaurant on the rail to walk there · check in, then log a dish.</p>
       <p id="bestLine" class="t-best"></p>
     </div>
   </section>
@@ -25,14 +25,15 @@
     <header id="hud">
       <div class="brand">Flavor<b>Race</b></div>
       <div id="prog" class="prog" title="Progress"><span id="dots" class="dots"></span><span><b id="cmb">1</b><small>/15</small></span><span><b id="pts">0</b><small>pts</small></span><span class="tm">⏱ <b id="tmr">0:00</b></span></div>
-      <select id="mapSel" class="mapsel" aria-label="Map style"><option value="classic">Classic</option><option value="detailed">Detailed</option><option value="water">Water St</option></select>
+      <select id="mapSel" class="mapsel" aria-label="Map style"><option value="water">Water Street</option><option value="classic">Classic</option><option value="detailed">Detailed</option></select>
       <button id="btnMenu" class="icon menu-btn" aria-label="Menu" aria-expanded="false">☰</button>
       <nav id="menu" hidden>
         <button data-m="live">📍 Live map</button><button data-m="list">🍽️ All restaurants</button><button data-m="grid">▦ Flavor grid</button><button data-m="progress">📈 Progress</button>
         <button data-m="howto">❓ How to play</button><button data-m="overview">🧭 Map overview</button><button data-m="mapmode" id="mMap">🗺️ Map: Classic</button><button data-m="sound" id="mSnd">Sound: on</button><button data-m="finish">🏁 Finish run</button><button data-m="restart" class="danger">↺ Restart</button>
       </nav>
     </header>
-    <div id="viewport"><div id="board"><img id="mapimg" src="assets/art/woods-hole-flavor-map.jpg" alt="Woods Hole Flavor Map" draggable="false"><div id="tiles"></div><svg id="ov"></svg></div>
+    <div id="adrail" class="adrail" hidden></div>
+    <div id="viewport"><div id="board"><img id="mapimg" src="assets/maps/water-street/water-street-map.jpg" alt="Woods Hole Water Street map" draggable="false"><div id="tiles"></div><svg id="ov"></svg></div>
       <div class="zoom"><button id="zin">+</button><button id="zout">−</button><button id="zme" title="Find me">◎</button></div>
       <div id="clusters" class="chips float"></div><div id="toast"></div>
     </div>

@@ -4,9 +4,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 S='assets/maps/water-street/src'; O='assets/maps/water-street/buildings'; os.makedirs(O,exist_ok=True)
 # blank out AI pseudo-lettering (signs/chalkboards) -> blank sign panels, in 1024px source coords
-PATCH={'B3_shuckers':[((498,350,590,412),(236,232,222))],
-       'T2_pie':[((458,494,500,556),(52,58,56))],
-       'B5_leeside':[((394,560,434,626),(48,54,52))]}
+PATCH={}
 for f in sorted(os.listdir(S)):
     n=f.rsplit('.',1)[0]; im=Image.open(f'{S}/{f}').convert('RGB')
     d=ImageDraw.Draw(im)

@@ -66,8 +66,18 @@ let camQ = false;
 function applyCam() { if (camQ) return; camQ = true; requestAnimationFrame(() => { camQ = false; board.style.transform = `translate3d(${cam.x}px,${cam.y}px,0) scale(${cam.s})`; ov.style.setProperty('--ps', psNow().toFixed(3)); updateTiles(); }); }
 /* hi-res tiles (full 300 dpi art, 1024 px tiles) load only when zoomed in and in view */
 const tileEls = {};
-const MODES = ['classic', 'detailed', 'water'], MODE_NAME = { classic: 'Classic', detailed: 'Detailed', water: 'Water Street' };
-let mapMode = MODES.includes(localStorage.getItem('flavorRace.map')) && (localStorage.getItem('flavorRace.map') !== 'water' || MWS) ? localStorage.getItem('flavorRace.map') : 'classic';
+const MODES = ['water', 'classic', 'detailed'], MODE_NAME = { classic: 'Classic', detailed: 'Detailed', water: 'Water Street' };
+function loadMapPref() {
+  const ok = m => MODES.includes(m) && !(m === 'water' && !MWS);
+  const v2 = localStorage.getItem('flavorRace.map.v2');
+  if (ok(v2)) return v2;
+  /* one-time migrate: old saved Classic becomes Water Street (the new base). Detailed / Water Street stay. */
+  const v1 = localStorage.getItem('flavorRace.map');
+  const m = (v1 === 'detailed' || v1 === 'water') && ok(v1) ? v1 : (MWS ? 'water' : 'classic');
+  try { localStorage.setItem('flavorRace.map.v2', m); } catch (e) {}
+  return m;
+}
+let mapMode = loadMapPref();
 function updateTiles() { if (mapMode === 'classic' || !M.tiles || cam.s * (window.devicePixelRatio || 1) < .9) return;
   const w = vp.clientWidth, h = vp.clientHeight, x0 = -cam.x / cam.s, y0 = -cam.y / cam.s, x1 = x0 + w / cam.s, y1 = y0 + h / cam.s;
   for (const [r, c, x, y, tw, th] of M.tiles) { const id = r + '_' + c; if (tileEls[id] || x > x1 || y > y1 || x + tw < x0 || y + th < y0) continue;
@@ -168,12 +178,12 @@ function detailLayer() { if (detailSvg !== null) return detailSvg; const Dt = M.
   FOOD.forEach(k => { const b = BIZ[k]; if (!b.pin) return; const [x, y] = b.pin;
     h += `<path d="M${x - 9},${y - 4} h18 l-3,5 h-12z" fill="url(#awn)" stroke="#1e2a33" stroke-width=".8"/><text x="${x}" y="${y + 9}" text-anchor="middle" class="dl sign">${D[k].name.replace(/ (Bar & Restaurant|World Famous Raw Bar|Bakery & Café|& General Store|Leeside Pub)$/, '')}</text>`; });
   return (detailSvg = h + '</g>'); }
-let curMap = 'classic';  /* which coordinate space M / N / player currently use */
+let curMap = null;  /* null so the first setMapMode always applies board art (HTML defaults to Water Street) */
 const toC = (x, y) => M.xf ? [x / M.xf[2] + M.xf[0], y / M.xf[2] + M.xf[1]] : [x, y];
 const fromC = (m, x, y) => m.xf ? [(x - m.xf[0]) * m.xf[2], (y - m.xf[1]) * m.xf[2]] : [x, y];
 function setMapMode(m, quiet) { if (!MODES.includes(m) || (m === 'water' && !MWS)) m = 'classic';
   const w = vp.clientWidth, h = vp.clientHeight, vc = toC((w / 2 - cam.x) / cam.s, (h / 2 - cam.y) / cam.s), sC = cam.s / zk();
-  mapMode = m; localStorage.setItem('flavorRace.map', mapMode);
+  mapMode = m; try { localStorage.setItem('flavorRace.map.v2', mapMode); localStorage.setItem('flavorRace.map', mapMode); } catch (e) {}
   const nm = m === 'water' ? 'water' : 'classic';
   if (nm !== curMap) { M = nm === 'water' ? MWS : MC; N = M.nodes; curMap = nm;
     const img = $('#mapimg'); img.src = M.art && nm === 'water' ? M.art : 'assets/art/woods-hole-flavor-map.jpg';
@@ -186,10 +196,25 @@ function setMapMode(m, quiet) { if (!MODES.includes(m) || (m === 'water' && !MWS
     if ($('#game').classList.contains('on')) { drawOverlay(); const c = fromC(M, ...vc); cam.s = sC * zk(); centerOn(c[0], c[1]); }
     if (rewalk) goTo(...rewalk); }
   vp.classList.toggle('detailed', mapMode === 'detailed'); vp.classList.toggle('water', mapMode === 'water');
+  $('#game').classList.toggle('ws-ads', mapMode === 'water');
+  renderAdRail();
   $('#mapSel').value = mapMode; $('#mMap').textContent = `🗺️ Map: ${MODE_NAME[mapMode]}`;
   clampCam(); applyCam();
-  if (!quiet) toast(mapMode === 'detailed' ? 'Detailed map: hi-res art + buildings, docks and signs' : mapMode === 'water' ? 'Water Street map: illustrated village core. Falmouth is via the edge pin' : 'Classic map'); }
+  if (!quiet) toast(mapMode === 'detailed' ? 'Detailed map: hi-res art + buildings, docks and signs' : mapMode === 'water' ? 'Water Street map — the Flavor Raceway base. Falmouth is the green edge pin' : 'Classic map'); }
 $('#mapSel').onchange = e => { SFX.play('tap'); setMapMode(e.target.value); };
+
+function renderAdRail() {
+  const el = $('#adrail'); if (!el) return;
+  if (mapMode !== 'water') { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  const short = n => n.replace(/ (Bar & Restaurant|World Famous Raw Bar|Bakery & Café|& General Store|Leeside Pub)$/, '');
+  el.innerHTML = FOOD.map(k => `<button type="button" class="ad-chip" data-k="${k}"><span>${short(D[k].name)}</span>${SITE[k] ? `<a class="ad-go" href="${SITE[k]}" target="_blank" rel="noopener" aria-label="Visit ${D[k].name} website">↗</a>` : ''}</button>`).join('');
+  el.querySelectorAll('.ad-chip').forEach(b => b.onclick = e => {
+    if (e.target.closest('.ad-go')) return;
+    const k = b.dataset.k; SFX.play('tap'); focusPin(k); openRestaurant(k);
+    if (unlocked(k) && st.node !== BIZ[k].node) pickBiz(k);
+  });
+}
 
 /* ---------- Live Map: restaurant clusters ---------- */
 const CLUSTERS = [
@@ -393,10 +418,10 @@ function renderProgress() { st.view = 'progress'; const ms = (st.done ? st.doneM
 function renderHowto() { st.view = 'howto';
   $('#shBody').innerHTML = `<ol class="how"><li>Your <b>starting flavor</b> fills its cell on the 5×5 grid. The diagonal holds single tastes; the other cells are two-taste hybrids.</li>
     <li>Tap a glowing <b>+</b> cell. The panel lists the restaurants that serve it, and their pins glow on the map.</li>
-    <li>Tap a pin, a border ad, or a list row to <b>walk there</b> along the real Woods Hole streets. Drag to pan, pinch or use +/− to zoom.</li>
+    <li>Tap a pin, a restaurant on the rail, or a list row to <b>walk there</b> along the real Woods Hole streets. Drag to pan, pinch or use +/− to zoom.</li>
     <li>At the restaurant, <b>scan the QR</b> to check in (+5), then <b>log a dish</b>. It fills the cell and earns points.</li>
     <li><b>Syren Harbour is the only gate.</b> Check in there and log one dish, and every pin opens: all of Woods Hole plus Woods Hole Road to <b>Cape Island Café</b> in Falmouth.</li><li>After that, walk anywhere and log any dish to fill any cell. The run ends when the grid is full, or tap <b>Finish run</b> (grid panel or ☰ menu) to stop the clock.</li>
-    <li>Use ◀ ▶ (or swipe) to move through panel history, and ☰ for the restaurant list, progress and map overview.</li><li>Switch maps in the top bar or ☰ → Map: <b>Classic</b>, <b>Detailed</b>, or <b>Water Street</b> (illustrated village close-up; Falmouth is the green edge pin).</li></ol>`; }
+    <li>Use ◀ ▶ (or swipe) to move through panel history, and ☰ for the restaurant list, progress and map overview.</li><li>The <b>Water Street</b> map is the base of the race (illustrated village; Falmouth is the green edge pin). Switch to <b>Classic</b> or <b>Detailed</b> any time in the top bar or ☰ → Map.</li></ol>`; }
 setInterval(() => { if (st.t0 && !st.done) $('#tmr').textContent = fmt(Date.now() - st.t0); }, 1000);
 
 
