@@ -11,6 +11,7 @@ case'log':tone(660,{dur:.12,vol:.12});tone(990,{dur:.2,vol:.1,at:.08});break;
 case'scan':tone(1400,{type:'square',dur:.06,vol:.05});tone(1900,{type:'square',dur:.08,vol:.05,at:.1});break;
 case'combo':(a||['sweet']).forEach((t,i)=>{tone(TF[t],{type:TY[t],dur:.6,vol:t==='bitter'?.05:.14,at:i*.09});tone(TF[t]*1.5,{dur:.5,vol:.06,at:i*.09+.05})});break;
 case'quest':[523,659,784,1046].forEach((f,i)=>tone(f,{dur:.5,vol:.14,at:i*.11}));break;
-case'no':tone(260,{type:'triangle',dur:.2,vol:.1,slide:170});break;}}
+case'no':tone(260,{type:'triangle',dur:.2,vol:.1,slide:170});break;
+case'pop':tone(880,{dur:.08,vol:.08});tone(1320,{dur:.1,vol:.05,at:.04});break;}}
 function voice(id){if(!on)return;const a=new Audio('assets/audio/'+id+'.mp3');a.play().catch(()=>{})}
 return{init,play,voice,toggle(){on=!on;return on},get on(){return on}}})();

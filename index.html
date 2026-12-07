@@ -6,19 +6,39 @@
 <title>Falmouth Flavor Raceway</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%2210%22 fill=%22%23F4A62A%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/match3.css">
 </head><body>
 <div id="app">
   <section id="title" class="screen on">
-    <div class="t-card">
+    <div class="t-card t-home" id="tHome">
       <div class="t-kicker">Falmouth Flavor Raceway</div>
       <h1>Flavor <span>Race</span></h1>
       <div class="t-lane">Falmouth Flavor Raceway · Leg 1: Woods Hole · Water Street</div>
-      <p class="t-sub">Walk the illustrated Water Street map of Woods Hole, log real dishes, and build all five tastes into hybrid combos.</p>
+      <p class="t-sub">Walk the Woods Hole map, log real dishes, and build all five tastes — or play Flavor Match at Syren Harbour.</p>
+      <div class="t-actions">
+        <button id="btnRace" class="big-btn">Start the Race</button>
+        <button id="btnMatch" class="big-btn alt">Play Flavor Match at Syren Harbour</button>
+        <button id="btnHowtoTitle" class="t-ghost">How to play</button>
+      </div>
+      <div class="t-maps"><span>Map</span><select id="titleMap" aria-label="Map style"><option value="water">Water Street</option><option value="classic">Classic</option><option value="detailed">Detailed</option></select></div>
+      <p id="bestLine" class="t-best"></p>
+      <p id="matchBest" class="t-best"></p>
+    </div>
+    <div class="t-card" id="tFlavor" hidden>
+      <button class="t-back" id="tFlavorBack" type="button">← Back</button>
       <h2>Choose your starting flavor</h2>
       <div id="flavorPick" class="pick"></div>
       <button id="btnStart" class="big-btn" disabled>Start at Syren Harbour</button>
-      <p class="t-how">Tap the map or drag to explore · tap a pin or a restaurant on the rail to walk there · check in, then log a dish.</p>
-      <p id="bestLine" class="t-best"></p>
+    </div>
+    <div class="t-card" id="tHowto" hidden>
+      <button class="t-back" id="tHowtoBack" type="button">← Back</button>
+      <h2>How to play</h2>
+      <ol class="how">
+        <li>Start the race, pick a flavor, and begin at <b>Syren Harbour</b> on the Water Street map.</li>
+        <li>Syren Harbour is the only gate. Check in (QR), <b>log a dish</b>, or <b>win Flavor Match</b> there — then every pin opens.</li>
+        <li>Tap a glowing + cell on the 5×5 grid, walk to a restaurant along real streets, and log dishes to fill hybrid flavors.</li>
+        <li>Finish when the grid is full, or tap Finish run. Classic and Detailed maps are still in the switcher.</li>
+      </ol>
     </div>
   </section>
   <section id="game" class="screen">
@@ -41,9 +61,16 @@
   </section>
   <div id="modal" hidden></div>
   <div id="fx"></div>
+  <div id="match3" hidden>
+    <div class="m3-screen" id="m3quiz"></div>
+    <div class="m3-screen" id="m3legend" hidden></div>
+    <div class="m3-screen" id="m3play" hidden></div>
+    <div class="m3-screen" id="m3end" hidden></div>
+  </div>
 </div>
 <script src="js/mapdata.js"></script><script src="js/mapdata_ws.js"></script>
 <script src="js/dishes.js"></script>
 <script src="js/sfx.js"></script>
+<script src="js/match3.js"></script>
 <script src="js/game.js"></script>
 </body></html>

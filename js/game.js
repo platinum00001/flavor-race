@@ -35,12 +35,23 @@ const fits = (dc, c) => { const ts = tastes(dc); return c.split('-').every(t => 
 const providers = c => FOOD.filter(k => D[k].dishes.some(d => fits(d[1], c)));
 
 /* ---------- title ---------- */
+function showTitle(id) {
+  ['tHome', 'tFlavor', 'tHowto'].forEach(k => { const el = $('#' + k); if (el) el.hidden = k !== id; });
+}
 $('#flavorPick').innerHTML = ORDER.map(t => `<button class="fl" data-t="${t}" style="--c:${T[t][1]}">${icon(t, 30)}${T[t][0]}</button>`).join('');
 $('#flavorPick').onclick = e => { const b = e.target.closest('.fl'); if (!b) return; SFX.init(); SFX.play('taste', b.dataset.t);
   document.querySelectorAll('.fl').forEach(x => x.classList.toggle('sel', x === b)); st.start = b.dataset.t; $('#btnStart').disabled = false; };
 const best = JSON.parse(localStorage.getItem('flavorRace.leg1.best') || 'null');
 if (best) $('#bestLine').textContent = `Best run to Cape Island Café: ${fmt(best.ms)} · ${best.pts} pts`;
+(function () { const m = +localStorage.getItem('flavorRace.match3.best') || 0; if (m) $('#matchBest').textContent = `Best Flavor Match: ${m}`; })();
 $('#btnStart').onclick = () => { SFX.init(); SFX.play('quest'); begin(); };
+$('#btnRace').onclick = () => { SFX.init(); SFX.play('tap'); showTitle('tFlavor'); };
+$('#btnMatch').onclick = () => { SFX.init(); SFX.play('quest'); if (!st.start) st.start = 'sweet'; begin({ atSyren: true, openMatch: true }); };
+$('#btnHowtoTitle').onclick = () => { SFX.play && SFX.init(); SFX.play('tap'); showTitle('tHowto'); };
+$('#tFlavorBack').onclick = $('#tHowtoBack').onclick = () => { SFX.play('tap'); showTitle('tHome'); };
+const titleMap = $('#titleMap');
+if (titleMap) { titleMap.value = localStorage.getItem('flavorRace.map.v2') || 'water';
+  titleMap.onchange = e => { SFX.init(); SFX.play('tap'); /* mapMode is assigned later; hook is rebound after setMapMode exists */ window.FR && FR.setMapMode ? FR.setMapMode(e.target.value) : localStorage.setItem('flavorRace.map.v2', e.target.value); }; }
 
 /* ---------- graph ---------- */
 let N = MC.nodes; const NC = MC.nodes, adj = NC.map(() => []);
@@ -198,10 +209,12 @@ function setMapMode(m, quiet) { if (!MODES.includes(m) || (m === 'water' && !MWS
   vp.classList.toggle('detailed', mapMode === 'detailed'); vp.classList.toggle('water', mapMode === 'water');
   $('#game').classList.toggle('ws-ads', mapMode === 'water');
   renderAdRail();
-  $('#mapSel').value = mapMode; $('#mMap').textContent = `🗺️ Map: ${MODE_NAME[mapMode]}`;
+  $('#mapSel').value = mapMode; if ($('#titleMap')) $('#titleMap').value = mapMode; $('#mMap').textContent = `🗺️ Map: ${MODE_NAME[mapMode]}`;
   clampCam(); applyCam();
   if (!quiet) toast(mapMode === 'detailed' ? 'Detailed map: hi-res art + buildings, docks and signs' : mapMode === 'water' ? 'Water Street map — the Flavor Raceway base. Falmouth is the green edge pin' : 'Classic map'); }
 $('#mapSel').onchange = e => { SFX.play('tap'); setMapMode(e.target.value); };
+if ($('#titleMap')) { $('#titleMap').value = mapMode; $('#titleMap').onchange = e => { SFX.play('tap'); setMapMode(e.target.value); }; }
+
 
 function renderAdRail() {
   const el = $('#adrail'); if (!el) return;
@@ -288,7 +301,7 @@ function renderGrid() { st.open = null; st.view = 'grid';
   else guide = `<p class="muted">Tap a glowing <b>+</b> cell to pick your next flavor. The map lights up the restaurants that serve it.</p>`;
 
   $('#shBody').innerHTML = `<div class="gwrap">${g}<div class="ginfo"><div class="q-h"><span class="tag">Leg 1</span><h3>Woods Hole → Falmouth</h3></div>
-    <p class="q-p">${st.done ? 'Run finished. Keep filling the grid.' : !st.open_all ? 'First: check in at <b>Syren Harbour</b> and log a dish. That opens every pin on the map.' : `Grid: <b>${st.filled.size}</b> / 15. Every restaurant is open, including <b>Cape Island Café</b> in Falmouth.`}</p>${st.open_all && !st.done ? '<button class="mini fin" id="finBtn">Finish run</button>' : ''}
+    <p class="q-p">${st.done ? 'Run finished. Keep filling the grid.' : !st.open_all ? 'First: check in at <b>Syren Harbour</b>, log a dish, or <b>win Flavor Match</b> there. That opens every pin on the map.' : `Grid: <b>${st.filled.size}</b> / 15. Every restaurant is open, including <b>Cape Island Café</b> in Falmouth.`}</p>${st.open_all && !st.done ? '<button class="mini fin" id="finBtn">Finish run</button>' : ''}
     <p class="muted">${avs.length} flavor${avs.length === 1 ? '' : 's'} open next.</p></div></div>${guide}`;
   $('#shBody').querySelectorAll('.cell').forEach(el => el.onclick = () => { const c = el.dataset.c; if (!avail(c)) { SFX.play('no'); return toast(st.filled.has(c) ? `${label(c)} is already filled` : (st.open_all ? `${label(c)} is filled` : `${label(c)} opens after your Syren Harbour log. Start with a ${T[st.start][0]} pair.`)); }
     SFX.play('taste', c.split('-')[0]); st.sel = c; render(); drawOverlay(); });
@@ -306,10 +319,12 @@ function renderRest(k) { st.open = k; st.view = 'rest'; const r = D[k], b = BIZ[
     ${SITE[k] ? `<a class="web" id="webBtn" href="${SITE[k]}" target="_blank" rel="noopener">Visit website ↗</a>` : ''}
     ${status}${st.sel ? `<p class="muted">Looking for <b>${label(st.sel)}</b>. Highlighted dishes fill it.</p>` : ''}
     ${here ? `<button class="qr ${ck ? 'done' : ''}" id="qrBtn">${qrSvg()}<span>${ck ? '<b>Checked in</b> · blue anchor verified' : '<b>Scan the table QR to check in</b> (+5). Check in before you log.'}</span></button>` : ''}
+    ${k === 'T1' ? `<button class="big-btn alt" id="playMatch" ${here ? '' : 'disabled'}>Play Flavor Match</button>` : ''}
     <div class="dishes">${rows}</div><p class="muted">Dish tastes from ${r.src === 'CSV' ? 'the FlavorQuest restaurant sheet' : 'the Syren Harbour menu in FlavorQuest'}.</p>`;
   $('#rClose').onclick = () => { SFX.play('tap'); if (idx > 0) navStep(-1); else gridSheet(); };
   const q = $('#qrBtn'); if (q) q.onclick = () => { if (!st.checked.has(k)) scanQR(k); };
   const wb = $('#walkBtn'); if (wb) wb.onclick = () => pickBiz(k);
+  const pm = $('#playMatch'); if (pm) pm.onclick = () => { if (!here) { SFX.play('no'); return toast('Walk to Syren Harbour first, then play Flavor Match.'); } openFlavorMatch(); };
   $('#shBody').querySelectorAll('.dish').forEach(el => el.onclick = () => { if (!here) { SFX.play('no'); return toast(un ? 'Walk here first, then check in and log.' : 'This stop is still locked.'); } logDish(k, +el.dataset.i); }); }
 function scanQR(k) { SFX.play('scan'); go({ v: 'checkin', k });
   setTimeout(() => { st.checked.add(k); addPts(5); SFX.play('scan'); toast('Checked in · +5'); const c = hist[idx]; if (c && c.v === 'checkin' && c.k === k) { if (same(hist[idx - 1], { v: 'rest', k })) { hist.splice(idx, 1); idx--; } else hist[idx] = { v: 'rest', k }; render(); } }, 900); }
@@ -420,22 +435,54 @@ function renderHowto() { st.view = 'howto';
     <li>Tap a glowing <b>+</b> cell. The panel lists the restaurants that serve it, and their pins glow on the map.</li>
     <li>Tap a pin, a restaurant on the rail, or a list row to <b>walk there</b> along the real Woods Hole streets. Drag to pan, pinch or use +/− to zoom.</li>
     <li>At the restaurant, <b>scan the QR</b> to check in (+5), then <b>log a dish</b>. It fills the cell and earns points.</li>
-    <li><b>Syren Harbour is the only gate.</b> Check in there and log one dish, and every pin opens: all of Woods Hole plus Woods Hole Road to <b>Cape Island Café</b> in Falmouth.</li><li>After that, walk anywhere and log any dish to fill any cell. The run ends when the grid is full, or tap <b>Finish run</b> (grid panel or ☰ menu) to stop the clock.</li>
+    <li><b>Syren Harbour is the only gate.</b> Check in and log a dish — or <b>win Flavor Match</b> there — and every pin opens: all of Woods Hole plus Woods Hole Road to <b>Cape Island Café</b> in Falmouth.</li><li>After that, walk anywhere and log any dish to fill any cell. The run ends when the grid is full, or tap <b>Finish run</b> (grid panel or ☰ menu) to stop the clock.</li>
     <li>Use ◀ ▶ (or swipe) to move through panel history, and ☰ for the restaurant list, progress and map overview.</li><li>The <b>Water Street</b> map is the base of the race (illustrated village; Falmouth is the green edge pin). Switch to <b>Classic</b> or <b>Detailed</b> any time in the top bar or ☰ → Map.</li></ol>`; }
 setInterval(() => { if (st.t0 && !st.done) $('#tmr').textContent = fmt(Date.now() - st.t0); }, 1000);
 
 
 /* ---------- start ---------- */
-function begin() {
-  $('#title').classList.remove('on'); $('#game').classList.add('on'); st.t0 = Date.now(); st.filled.add(st.start);
+function begin(opts) {
+  opts = opts || {};
+  if (!st.start) st.start = 'sweet';
+  $('#title').classList.remove('on'); $('#game').classList.add('on'); st.t0 = st.t0 || Date.now(); st.filled.add(st.start);
   layoutPins();
-  const sy = BIZ.T1.pin; st.node = nearest(sy[0] + 34, sy[1] + 30); if (st.node === BIZ.T1.node) st.node = nearest(sy[0] + 60, sy[1] + 40);
-  [player.x, player.y] = NC[st.node]; setMapMode(mapMode, true); hud(); gridSheet(); drawOverlay();
-  requestAnimationFrame(() => centerOn(player.x, player.y, Math.max(1.3, vp.clientWidth / 460) * zk()));
-  toast(`${T[st.start][0]} is on your grid. Tap a glowing + cell for your next flavor.`);
+  setMapMode(mapMode, true);
+  if (opts.atSyren) st.node = BIZ.T1.node;
+  else { const sy = BIZ.T1.pin; st.node = nearest(sy[0] + 34, sy[1] + 30); if (st.node === BIZ.T1.node) st.node = nearest(sy[0] + 60, sy[1] + 40); }
+  [player.x, player.y] = N[st.node]; hud(); gridSheet(); drawOverlay();
+  requestAnimationFrame(() => {
+    centerOn(player.x, player.y, Math.max(1.3, vp.clientWidth / 460) * zk());
+    [player.x, player.y] = N[st.node]; placeMe();
+    if (opts.openMatch) openFlavorMatch({ skipQuiz: opts.skipQuiz, skipLegend: opts.skipLegend });
+  });
+  toast(opts.openMatch ? 'Flavor Match at Syren Harbour. Match tiles by flavor!' : `${T[st.start][0]} is on your grid. Tap a glowing + cell for your next flavor.`);
+}
+let pendingUnlockModal = false;
+function openFlavorMatch(opts) {
+  opts = opts || {};
+  if (!window.FlavorMatch) return toast('Flavor Match is still loading.');
+  FlavorMatch.open({
+    skipQuiz: opts.skipQuiz, skipLegend: opts.skipLegend, hints: opts.hints,
+    onWin: res => awardMatchWin(res),
+    onClose: () => { hud(); drawOverlay(); if (st.open === 'T1') renderRest('T1');
+      if (pendingUnlockModal) { pendingUnlockModal = false; SFX.play('quest');
+        modal(`<span class="t-lane">Everything is open</span><h2>Woods Hole &amp; Falmouth unlocked</h2><p class="q-p">Winning Flavor Match at Syren Harbour opened every pin: all of Water Street, Eel Pond and Luscombe Ave, plus Woods Hole Road to <b>Cape Island Café</b> in Falmouth. Log a dish any time to fill the grid.</p><button class="big-btn" id="mOk">Back to the grid</button>`, () => { gridSheet(); drawOverlay(); }); } }
+  });
+}
+function awardMatchWin(res) {
+  const firstCheck = !st.checked.has('T1');
+  if (firstCheck) { st.checked.add('T1'); addPts(5); }
+  const firstOpen = !st.open_all;
+  if (firstOpen) { st.open_all = true; pendingUnlockModal = true; }
+  if (!st.visited.has('T1')) st.visited.add('T1');
+  addPts(20);
+  const mb = $('#matchBest'); if (mb && res && res.best) mb.textContent = `Best Flavor Match: ${res.best}`;
+  hud(); drawOverlay();
+  if (!firstOpen) toast('Flavor Match win · Syren checked in · +25');
 }
 window.addEventListener('resize', () => { if (st.start) { clampCam(); applyCam(); } });
 window.addEventListener('error', e => errs.push(String(e.message)));
-window.FR = { state: () => ({ view: hist[idx] && hist[idx].v, start: st.start, node: st.node, filled: [...st.filled], sel: st.sel, pts: st.pts, open: st.open, done: st.done, checked: [...st.checked], visited: [...st.visited], walking: !!walk, unlocked: FOOD.filter(unlocked), avail: cells().filter(avail) }),
-  biz: BIZ, dishes: D, providers, pickBiz, errs, setMapMode, mapMode: () => mapMode, player: () => ({ ...player }), PIN: () => PIN, pins: () => JSON.stringify(PIN), zoomCluster, cam: () => ({ ...cam }), centerOn, tiles: () => Object.keys(tileEls).length, view: () => hist[idx] && hist[idx].v, hist: () => ({ idx, n: hist.length }), select: c => { st.sel = c; gridSheet(); drawOverlay(); } };
+if (window.FlavorMatch && FlavorMatch.bindChrome) FlavorMatch.bindChrome();
+window.FR = { state: () => ({ view: hist[idx] && hist[idx].v, start: st.start, node: st.node, filled: [...st.filled], sel: st.sel, pts: st.pts, open: st.open, done: st.done, checked: [...st.checked], visited: [...st.visited], walking: !!walk, unlocked: FOOD.filter(unlocked), avail: cells().filter(avail), open_all: !!st.open_all }),
+  biz: BIZ, dishes: D, providers, pickBiz, errs, setMapMode, mapMode: () => mapMode, player: () => ({ ...player }), PIN: () => PIN, pins: () => JSON.stringify(PIN), zoomCluster, cam: () => ({ ...cam }), centerOn, tiles: () => Object.keys(tileEls).length, view: () => hist[idx] && hist[idx].v, hist: () => ({ idx, n: hist.length }), select: c => { st.sel = c; gridSheet(); drawOverlay(); }, begin, openFlavorMatch, awardMatchWin, showTitle };
 })();

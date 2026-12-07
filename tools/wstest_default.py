@@ -28,7 +28,7 @@ with sync_playwright() as pw:
         bg=title_bg(p)
         print(tag,'FRESH title bg has water-street', 'water-street' in bg, 'has wellness', 'woods-hole-flavor-map' in bg)
         assert 'water-street' in bg and 'woods-hole-flavor-map' not in bg
-        p.click('.fl[data-t="salty"]'); time.sleep(.2); sh('23_ws_title')
+        p.click('#btnRace'); time.sleep(0.3); p.click('.fl[data-t="salty"]'); time.sleep(.2); sh('23_ws_title')
         p.click('#btnStart'); time.sleep(1.6)
         mode=p.evaluate('FR.mapMode()'); stored=p.evaluate("localStorage.getItem('flavorRace.map.v2')")
         src=p.evaluate("document.querySelector('#mapimg').src")
@@ -76,14 +76,14 @@ with sync_playwright() as pw:
         p.evaluate("localStorage.removeItem('flavorRace.map.v2'); localStorage.setItem('flavorRace.map','classic');")
         p.reload(); time.sleep(.8)
         print(tag,'MIGRATE title water', 'water-street' in title_bg(p))
-        p.click('.fl[data-t="sweet"]'); p.click('#btnStart'); time.sleep(1.5)
+        p.click('#btnRace'); time.sleep(0.3); p.click('.fl[data-t="sweet"]'); p.click('#btnStart'); time.sleep(1.5)
         print(tag,'MIGRATE classic→', p.evaluate('FR.mapMode()'), 'v2', p.evaluate("localStorage.getItem('flavorRace.map.v2')"))
         assert p.evaluate('FR.mapMode()')=='water'
         # detailed preference is kept
         p.evaluate("localStorage.removeItem('flavorRace.map.v2'); localStorage.setItem('flavorRace.map','detailed');")
         p.reload(); time.sleep(.8)
         # title still water (always); in-game should be detailed after start
-        p.click('.fl[data-t="sour"]'); p.click('#btnStart'); time.sleep(1.5)
+        p.click('#btnRace'); time.sleep(0.3); p.click('.fl[data-t="sour"]'); p.click('#btnStart'); time.sleep(1.5)
         img=p.evaluate("document.querySelector('#mapimg').src.split('/').pop()"); print(tag,'KEEP detailed→', p.evaluate('FR.mapMode()'), img); assert p.evaluate('FR.mapMode()')=='detailed' and img=='woods-hole-flavor-map.jpg'
         ctx.close()
     b.close()

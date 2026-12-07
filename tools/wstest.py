@@ -15,7 +15,7 @@ with sync_playwright() as pw:
     p.on('console',lambda m,t=tag: errs.append(f'[{t}] {m.type}: {m.text}') if m.type in('error','warning') else None); p.on('pageerror',lambda e,t=tag: errs.append(f'[{t}] {e}'))
     sh=lambda n: p.screenshot(path=f'{OUT}{n}_{tag}.png')
     p.goto('http://127.0.0.1:8777/?v='+str(time.time())); p.evaluate("localStorage.removeItem('flavorRace.map')"); p.reload()
-    p.click('.fl[data-t="salty"]'); p.click('#btnStart'); time.sleep(1.5)
+    p.click('#btnRace'); time.sleep(0.3); p.click('.fl[data-t="salty"]'); p.click('#btnStart'); time.sleep(1.5)
     print(tag,'default map',p.evaluate('FR.mapMode()'))
     s0=p.evaluate('FR.state()')
     p.select_option('#mapSel','water'); time.sleep(1.5); sh('22_waterstreet_switcher')
@@ -49,7 +49,7 @@ with sync_playwright() as pw:
     p.select_option('#mapSel','classic'); time.sleep(.8); print(tag,'classic player',p.evaluate('FR.player()'))
     p.select_option('#mapSel','water'); time.sleep(.8)
     # reload keeps water
-    p.reload(); time.sleep(.5); p.click('.fl[data-t="sweet"]'); p.click('#btnStart'); time.sleep(1.5); print(tag,'persisted',p.evaluate('FR.mapMode()'))
+    p.reload(); time.sleep(.5); p.click('#btnRace'); time.sleep(0.3); p.click('.fl[data-t="sweet"]'); p.click('#btnStart'); time.sleep(1.5); print(tag,'persisted',p.evaluate('FR.mapMode()'))
     p.click('#btnMenu'); time.sleep(.3); print(tag,'menu label',p.inner_text('#mMap')); p.click('#menu [data-m="mapmode"]'); time.sleep(.6); print(tag,'cycle ->',p.evaluate('FR.mapMode()'))
     p.evaluate("localStorage.setItem('flavorRace.map','classic')")
     ctx.close()

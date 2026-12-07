@@ -82,7 +82,7 @@ def map_tests(p,sh,tag):
 def run(ctx,tag,ph):
     sh=lambda n: p.screenshot(path=OUT+n+('_phone' if ph else '_desktop')+'.png')
     p=ctx.new_page(); hook(p,tag); p.goto(BASE); time.sleep(0.8)
-    p.click('.fl[data-t="sweet"]'); time.sleep(0.2); sh('01_title')
+    p.click('#btnRace'); time.sleep(0.3); p.click('.fl[data-t="sweet"]'); time.sleep(0.2); sh('01_title')
     p.click('#btnStart'); time.sleep(1.2); sh('02_start_syren')
     print(tag,'before Syren unlocked',p.evaluate('FR.state().unlocked'))
     for steps in range(1,6):

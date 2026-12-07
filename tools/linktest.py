@@ -7,7 +7,7 @@ with sync_playwright() as pw:
     ctx=b.new_context(viewport=vp,has_touch=(tag=='phone')); p=ctx.new_page()
     p.on('console',lambda m: errs.append(m.text) if m.type=='error' else None); p.on('pageerror',lambda e: errs.append(str(e)))
     p.goto('http://127.0.0.1:8777/?v='+str(time.time())); p.evaluate("localStorage.setItem('flavorRace.map','classic')"); p.reload()
-    p.click('.fl[data-t="salty"]'); p.click('#btnStart'); time.sleep(1.5)
+    p.click('#btnRace'); time.sleep(0.3); p.click('.fl[data-t="salty"]'); p.click('#btnStart'); time.sleep(1.5)
     p.evaluate("document.querySelector('.pin[data-k=\"T1\"]')"); 
     p.evaluate("FR.pickBiz('T1')"); time.sleep(4)
     p.evaluate("1"); 
